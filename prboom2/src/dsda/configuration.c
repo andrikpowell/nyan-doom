@@ -1793,6 +1793,10 @@ dsda_config_t dsda_config[dsda_config_count] = {
     "dsda_fix_viewbob_floor_jolt", dsda_config_fix_viewbob_floor_jolt,
     CONF_BOOL(1)
   },
+  [dsda_config_fix_silent_teleport_jitter] = {
+    "dsda_fix_silent_teleport_jitter", dsda_config_fix_silent_teleport_jitter,
+    CONF_BOOL(1)
+  },
   [dsda_config_quake_intensity] = {
     "dsda_quake_intensity", dsda_config_quake_intensity,
     dsda_config_int, 0, 400, { 100 }
