@@ -99,12 +99,13 @@ static dboolean NoInterpolateView;
 static dboolean didInterp;
 dboolean WasRenderedInTryRunTics;
 
-localview_t localview = { true, true, 0, 0 };
+localview_t localview = { true, true, 0, 0, 0 };
 
 void R_ResetLocalView(void)
 {
   localview.angle = 0;
   localview.pitch = 0;
+  localview.ticangle = 0;
 }
 
 dboolean R_ViewInterpolation(void) {
@@ -194,7 +195,10 @@ void R_InterpolateView(player_t *player, fixed_t frac)
       if (use_localview)
       {
         if (localview.useangle)
-          viewangle = player->mo->angle - ((angle_t)(short)localview.angle << FRACBITS);
+        {
+          angle_t angle_no_interp = viewangle + FixedMul(FRACUNIT - frac, localview.ticangle);
+          viewangle = angle_no_interp - ((angle_t)(short)localview.angle << FRACBITS);
+        }
 
         if (localview.usepitch && dsda_FreeAim())
           viewpitch = dsda_PlayerPitch(player) + ((angle_t)(short)localview.pitch << FRACBITS);

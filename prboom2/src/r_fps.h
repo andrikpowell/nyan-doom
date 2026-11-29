@@ -53,6 +53,7 @@ typedef struct localview_s
   dboolean usepitch;
   int angle;
   int pitch;
+  int ticangle;
 } localview_t;
 
 extern localview_t localview;

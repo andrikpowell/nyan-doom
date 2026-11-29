@@ -1081,6 +1081,10 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     cmd->buttons = buttons;
     cmd->ex = ex;
   }
+
+  // Track non-interpolated angle (for silent teleport lines)
+  localview.ticangle = (localview.useangle && !walkcamera.type) ?
+                       ((int)(short)cmd->angleturn * FRACUNIT) : 0;
 }
 
 static void G_SetInitialHealth(player_t *p)
