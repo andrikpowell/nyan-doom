@@ -47,10 +47,21 @@ typedef struct {
 
 extern tic_vars_t tic_vars;
 
+typedef struct localview_s
+{
+  dboolean useangle;
+  dboolean usepitch;
+  int angle;
+  int pitch;
+} localview_t;
+
+extern localview_t localview;
+
 void M_ChangeUncappedFrameRate(void);
 
 dboolean R_ViewInterpolation(void);
 void R_InterpolateView(player_t *player, fixed_t frac);
+void R_ResetLocalView(void);
 
 extern dboolean WasRenderedInTryRunTics;
 

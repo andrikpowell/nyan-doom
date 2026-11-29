@@ -289,7 +289,6 @@ enum {
   dsda_config_mouse_acceleration,
   dsda_config_mouse_sensitivity_mlook,
   dsda_config_mouse_sensitivity_automap,
-  dsda_config_mouse_stutter_correction,
   dsda_config_mouse_doubleclick_as_use,
   dsda_config_mouse_carrytics,
   dsda_config_movement_mouseinvert,

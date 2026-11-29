@@ -44,6 +44,7 @@
 #define DEMOMARKER    0x80
 
 dboolean G_Responder(event_t *ev);
+void G_MouseMovementResponder(const event_t *ev);
 dboolean G_CheckDemoStatus(void);
 void G_DeathMatchSpawnPlayer(int playernum);
 void G_InitNew(int skill, int episode, int map, dboolean prepare);

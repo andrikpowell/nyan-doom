@@ -234,6 +234,8 @@ static int   dclicks2;
 
 static int left_analog_x;
 static int left_analog_y;
+static dboolean analog_look_angle;
+static dboolean analog_look_pitch;
 
 // Game events info
 static buttoncode_t special_event; // Event triggered by local player, to send
@@ -380,6 +382,8 @@ void G_ResetMotion(void)
 {
   mousex = mousey = 0;
   left_analog_x = left_analog_y = 0;
+  analog_look_angle = analog_look_pitch = false;
+  R_ResetLocalView();
 }
 
 static void G_ConvertAnalogMotion(int speed, int *forward, int *side)
@@ -417,6 +421,11 @@ void G_BuildTiccmd(ticcmd_t* cmd)
 
   strict_input = dsda_StrictMode();
 
+  // Assume localview can be used unless mouse input is interrupted by other
+  // inputs that apply turning or looking up/down (e.g. keyboard or gamepad).
+  localview.useangle = !((demorecording && !longtics) || shorttics) && !analog_look_angle;
+  localview.usepitch = !analog_look_pitch;
+
   G_SetSpeed(false);
   dsda_EvaluateSkipModeBuildTiccmd();
 
@@ -452,7 +461,10 @@ void G_BuildTiccmd(ticcmd_t* cmd)
       if (strict_input)
         doom_printf("180 key disabled by strict mode");
       else
+      {
         cmd->angleturn += QUICKREVERSE;
+        localview.useangle = false;
+      }
     }
   }
 
@@ -468,9 +480,15 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   else
   {
     if (dsda_InputActive(dsda_input_turnright))
+    {
       cmd->angleturn -= angleturn[tspeed];
+      localview.useangle = false;
+    }
     if (dsda_InputActive(dsda_input_turnleft))
+    {
       cmd->angleturn += angleturn[tspeed];
+      localview.useangle = false;
+    }
   }
 
   if (dsda_InputActive(dsda_input_forward))
@@ -513,15 +531,18 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if (dsda_InputActive(dsda_input_lookup))
     {
       look = lspeed;
+      localview.usepitch = false;
     }
     if (dsda_InputActive(dsda_input_lookdown))
     {
       look = -lspeed;
+      localview.usepitch = false;
     }
 
     if (dsda_InputActive(dsda_input_lookcenter))
     {
       look = TOCENTER;
+      localview.usepitch = false;
     }
 
     // Fly up/down/drop keys
@@ -537,6 +558,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     {
       flyheight = TOCENTER;
       look = TOCENTER;
+      localview.usepitch = false;
     }
 
     // Use artifact key
@@ -1035,6 +1057,8 @@ void G_BuildTiccmd(ticcmd_t* cmd)
       if (arg->found) {
         dsda_TrackFeature(uf_buildzero);
 
+        localview.useangle = false;
+
         cmd->forwardmove = (signed char) arg->value.v_int_array[0];
         cmd->sidemove = (signed char) arg->value.v_int_array[1];
         cmd->angleturn = (signed short) (arg->value.v_int_array[2] << 8);
@@ -1254,6 +1278,32 @@ static void G_DoLoadLevel (void)
   }
 }
 
+void G_MouseMovementResponder(const event_t *ev)
+{
+  double value;
+
+  dsda_WatchMouseEvent();
+
+  value = mouse_sensitivity_horiz * AccelerateMouse(ev->data1.i);
+  mousex += G_CarryDouble(carry_mousex, value);
+  if (dsda_FreeAim() || P_WalkCameraFreeAim())
+  {
+    value = mouse_sensitivity_mlook * AccelerateMouse(ev->data2.i);
+    if (dsda_IntConfig(dsda_config_movement_mouseinvert))
+      mlooky += G_CarryDouble(carry_mousey, value);
+    else
+      mlooky -= G_CarryDouble(carry_mousey, value);
+  }
+  else
+  {
+    value = mouse_sensitivity_vert * AccelerateMouse(ev->data2.i) / 8;
+    mousey += G_CarryDouble(carry_vertmouse, value);
+  }
+
+  localview.angle = dsda_InputActive(dsda_input_strafe) ? 0 : mousex;
+  localview.pitch = (dsda_FreeAim() || P_WalkCameraFreeAim()) ? mlooky : 0;
+}
+
 //
 // G_Responder
 // Get info needed to make ticcmd_ts for the players.
@@ -1362,29 +1412,8 @@ dboolean G_Responder (event_t* ev)
       return true;    // eat key down events
 
     case ev_mousemotion:
-    {
-      double value;
-
-      dsda_WatchMouseEvent();
-
-      value = mouse_sensitivity_horiz * AccelerateMouse(ev->data1.i);
-      mousex += G_CarryDouble(carry_mousex, value);
-      if (dsda_FreeAim() || P_WalkCameraFreeAim())
-      {
-        value = mouse_sensitivity_mlook * AccelerateMouse(ev->data2.i);
-        if (dsda_IntConfig(dsda_config_movement_mouseinvert))
-          mlooky += G_CarryDouble(carry_mousey, value);
-        else
-          mlooky -= G_CarryDouble(carry_mousey, value);
-      }
-      else
-      {
-        value = mouse_sensitivity_vert * AccelerateMouse(ev->data2.i) / 8;
-        mousey += G_CarryDouble(carry_vertmouse, value);
-      }
-
+      G_MouseMovementResponder(ev);
       return true;    // eat events
-    }
 
     case ev_move_analog:
       dsda_WatchGameControllerEvent();
@@ -1396,6 +1425,8 @@ dboolean G_Responder (event_t* ev)
     case ev_look_analog:
       dsda_WatchGameControllerEvent();
 
+      analog_look_angle = ev->data1.f != 0.0f;
+      analog_look_pitch = ev->data2.f != 0.0f;
       mousex += AccelerateAnalog(ev->data1.f);
       if (dsda_FreeAim() || P_WalkCameraFreeAim())
       {

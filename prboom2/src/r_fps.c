@@ -49,6 +49,7 @@
 #include "dsda/pause.h"
 #include "dsda/scroll.h"
 #include "dsda/settings.h"
+#include "dsda/excmd.h"
 
 #include "hexen/a_action.h"
 #include "hexen/po_man.h"
@@ -97,6 +98,14 @@ static interpolation_t *curipos;
 static dboolean NoInterpolateView;
 static dboolean didInterp;
 dboolean WasRenderedInTryRunTics;
+
+localview_t localview = { true, true, 0, 0 };
+
+void R_ResetLocalView(void)
+{
+  localview.angle = 0;
+  localview.pitch = 0;
+}
 
 dboolean R_ViewInterpolation(void) {
   return !dsda_Paused() && movement_smooth;
@@ -156,8 +165,34 @@ void R_InterpolateView(player_t *player, fixed_t frac)
     }
     else
     {
+      const dboolean use_localview = (
+        // Don't use localview if the player is spying.
+        player == &players[consoleplayer] &&
+        // Don't use localview if the player is dead.
+        player->health > 0 &&
+        // Don't use localview if the player just teleported.
+        !player->mo->reactiontime &&
+        // Don't use localview if a demo is playing.
+        !demoplayback &&
+        // Don't use localview during a netgame (single-player and solo-net only).
+        (!netgame || solo_net) &&
+        // Don't use localview for walk camera.
+        !P_WalkCameraDetached()
+      );
+
       viewangle = player->prev_viewangle + FixedMul (frac, R_SmoothPlaying_Get(player) - player->prev_viewangle);
       viewpitch = player->prev_viewpitch + FixedMul (frac, dsda_PlayerPitch(player) - player->prev_viewpitch);
+
+      // Use localview unless the player or game is in an invalid state or if
+      // mouse input was interrupted, in which case fall back to interpolation.
+      if (use_localview)
+      {
+        if (localview.useangle)
+          viewangle = player->mo->angle - ((angle_t)(short)localview.angle << FRACBITS);
+
+        if (localview.usepitch && dsda_FreeAim())
+          viewpitch = dsda_PlayerPitch(player) + ((angle_t)(short)localview.pitch << FRACBITS);
+      }
     }
   }
   else

@@ -75,6 +75,7 @@
 #include "r_fps.h"
 #include "e6y.h"
 #include "i_system.h"
+#include "i_video.h"
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
@@ -108,6 +109,10 @@ dboolean I_StartDisplay(void)
 
   InDisplay = true;
   DSDA_ADD_CONTEXT(sf_display);
+
+  if (movement_smooth && window_focused && dsda_AllowMouse())
+    I_ReadMouse();
+
   return true;
 }
 
