@@ -1282,6 +1282,25 @@ static void G_DoLoadLevel (void)
   }
 }
 
+angle_t G_LocalViewPitch(angle_t pitch, int offset)
+{
+  signed int value = (signed int)pitch + offset * FRACUNIT;
+
+  CheckPitch(&value);
+
+  // Limit pitch in software mode
+  if (!V_IsOpenGLMode())
+  {
+    if (value < (signed int)raven_angle_up_limit)
+      value = (signed int)raven_angle_up_limit;
+
+    if (value > (signed int)raven_angle_down_limit)
+      value = (signed int)raven_angle_down_limit;
+  }
+
+  return (angle_t)value;
+}
+
 void G_MouseMovementResponder(const event_t *ev)
 {
   double value;

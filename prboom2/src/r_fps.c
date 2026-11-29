@@ -42,6 +42,7 @@
 #include "i_system.h"
 #include "i_capture.h"
 #include "e6y.h"
+#include "g_game.h"
 
 #include "dsda/aim.h"
 #include "dsda/build.h"
@@ -168,7 +169,7 @@ void R_InterpolateView(player_t *player, fixed_t frac)
         viewangle = walkcamera.angle - ((angle_t)(short)localview.angle << FRACBITS);
 
       if (localview.usepitch && P_WalkCameraFreeAim())
-        viewpitch = walkcamera.pitch + ((angle_t)(short)localview.pitch << FRACBITS);
+        viewpitch = G_LocalViewPitch(walkcamera.pitch, (short)localview.pitch);
     }
     else
     {
@@ -201,7 +202,7 @@ void R_InterpolateView(player_t *player, fixed_t frac)
         }
 
         if (localview.usepitch && dsda_FreeAim())
-          viewpitch = dsda_PlayerPitch(player) + ((angle_t)(short)localview.pitch << FRACBITS);
+          viewpitch = G_LocalViewPitch(dsda_PlayerPitch(player), (short)localview.pitch);
       }
     }
   }

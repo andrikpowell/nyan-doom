@@ -45,6 +45,7 @@
 
 dboolean G_Responder(event_t *ev);
 void G_MouseMovementResponder(const event_t *ev);
+angle_t G_LocalViewPitch(angle_t pitch, int offset);
 dboolean G_CheckDemoStatus(void);
 void G_DeathMatchSpawnPlayer(int playernum);
 void G_InitNew(int skill, int episode, int map, dboolean prepare);
