@@ -273,7 +273,7 @@ void D_PostEvent(event_t *ev)
     dsda_InputFlushTick(); // If the menu used the event, make it invisible
   else if (gamestate == GS_FINALE && F_Responder(ev))
     dsda_InputFlushTick(); // finale ate the event
-  if (ev->type == ev_mousemotion && D_UseFastMouseInput())
+  else if (ev->type == ev_mousemotion && D_UseFastMouseInput())
     G_MouseMovementResponder(ev);  // Process mouse movement
   else
     G_Responder(ev);
