@@ -162,6 +162,12 @@ void R_InterpolateView(player_t *player, fixed_t frac)
     {
       viewangle = walkcamera.PrevAngle + FixedMul (frac, walkcamera.angle - walkcamera.PrevAngle);
       viewpitch = walkcamera.PrevPitch + FixedMul (frac, walkcamera.pitch - walkcamera.PrevPitch);
+
+      if (localview.useangle)
+        viewangle = walkcamera.angle - ((angle_t)(short)localview.angle << FRACBITS);
+
+      if (localview.usepitch && P_WalkCameraFreeAim())
+        viewpitch = walkcamera.pitch + ((angle_t)(short)localview.pitch << FRACBITS);
     }
     else
     {
