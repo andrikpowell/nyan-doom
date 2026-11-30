@@ -451,6 +451,16 @@ void D_Display (fixed_t frac)
   if (!I_StartDisplay())
     return;
 
+  if (movement_smooth)
+  {
+    // If not automap mouse panning
+    if (!(automap_input && automap_mouse_pan && !automap_follow))
+    {
+      if (dsda_AllowMouse())
+        I_ReadMouse();
+    }
+  }
+
   if (setsizeneeded) {               // change the view size if needed
     R_ExecuteSetViewSize();
     oldgamestate = GS_DEFAULT;            // force background redraw

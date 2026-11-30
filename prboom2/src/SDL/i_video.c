@@ -60,7 +60,6 @@
 #include "r_plane.h"
 #include "r_main.h"
 #include "f_wipe.h"
-#include "r_fps.h"
 #include "d_main.h"
 #include "d_event.h"
 #include "deh/compatibility.h"
