@@ -1543,7 +1543,7 @@ static void R_DrawPSprite (pspdef_t *psp, int tint)
       else if (lightlevel >= 255)
         lightlevel = 255;
     }
-    gld_DrawWeapon(lump,vis,lightlevel,tint);
+    gld_DrawWeapon(lump,vis,flip,lightlevel,tint);
   }
 }
 

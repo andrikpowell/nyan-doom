@@ -1055,7 +1055,7 @@ int gld_AltShadow(void)
   return tran_reverse_filter_pct;
 }
 
-void gld_DrawWeapon(int weaponlump, vissprite_t *vis, int lightlevel, int tint)
+void gld_DrawWeapon(int weaponlump, vissprite_t *vis, dboolean flip, int lightlevel, int tint)
 {
   GLTexture *gltexture;
   float fU1,fU2,fV1,fV2;
@@ -1074,6 +1074,12 @@ void gld_DrawWeapon(int weaponlump, vissprite_t *vis, int lightlevel, int tint)
   fV1=0;
   fU2=gltexture->scalexfac;
   fV2=gltexture->scaleyfac;
+  // [AR] Allow flipped weapon sprites (ex: PUNGB0E0)
+  if (flip)
+  {
+    fU1 = gltexture->scalexfac;
+    fU2 = 0;
+  }
   // e6y
   // More precise weapon drawing:
   // Shotgun from DSV3_War looks correctly now. Especially during movement.
