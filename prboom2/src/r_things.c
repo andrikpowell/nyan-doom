@@ -1002,6 +1002,19 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
   R_UpdateVisSpriteTranMap(vis, thing);
 }
 
+static int R_SpriteLightLevel(sector_t *sec)
+{
+  sector_t tempsec;
+  int floorlightlevel;
+  int ceilinglightlevel;
+
+  if (compatibility_level <= boom_202_compatibility)
+    return sec->lightlevel;
+
+  R_FakeFlat(sec, &tempsec, &floorlightlevel, &ceilinglightlevel, NULL, NULL, false);
+  return (floorlightlevel + ceilinglightlevel) / 2;
+}
+
 // [AR] Nearby Sprites Array Stuff
 static mobj_t **nearby_sprites = NULL;
 static int num_nearby_sprites = 0;
