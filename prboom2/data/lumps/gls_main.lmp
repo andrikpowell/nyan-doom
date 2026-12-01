@@ -21,6 +21,9 @@
 uniform float lightlevel;
 uniform sampler2D colormap;
 
+// [AR] More accurately match colormap light levels for player sprites
+uniform float pspritecolormap;
+
 // Returns color index based on R texel component
 float indexColor(float r)
 {
@@ -78,7 +81,7 @@ void main()
   // grab the texel and its color index, which is stuffed into the R channel
   vec4 texel = texture2D(tex, gl_TexCoord[0].st);
   float ci = indexColor(texel.r);
-  float li = indexLight(gl_FragCoord.z);
+  float li = (pspritecolormap >= 0.0) ? pspritecolormap : indexLight(gl_FragCoord.z);
   vec3 color;
 
   if (fade_mode == 1)

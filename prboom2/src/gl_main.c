@@ -1055,6 +1055,22 @@ int gld_AltShadow(void)
   return tran_reverse_filter_pct;
 }
 
+// [AR] More accurately match colormap light levels for player sprites
+// Selects the same colormap row as software, instead of relying on indexLight(gl_FragCoord.z)
+static void gld_ApplyPSpriteColormap(const lighttable_t *lightcolormap, int tint)
+{
+  const lighttable_t *basecolormap = tint ? colormaps[tint] : fullcolormap;
+  int row;
+
+  if (lightcolormap == fixedcolormap || lightcolormap == fullcolormap)
+    row = 0;
+  else
+    row = lightcolormap ? (int)(lightcolormap - basecolormap) / 256 : 0;
+
+  row = CLAMP(row, 0, NUMCOLORMAPLVLS - 1);
+  glsl_SetPSpriteLightColormap(row);
+}
+
 void gld_DrawWeapon(int weaponlump, vissprite_t *vis, dboolean flip, int lightlevel, int tint)
 {
   GLTexture *gltexture;
@@ -1094,6 +1110,7 @@ void gld_DrawWeapon(int weaponlump, vissprite_t *vis, dboolean flip, int lightle
   y2 = roundf(fy2);
   // e6y: don't do the gamma table correction on the lighting
   light = (float)lightlevel / 255.0f;
+  gld_ApplyPSpriteColormap(vis->colormap, tint);
 
   // e6y
   // Fix of no warning (flashes between shadowed and solid)
@@ -1131,6 +1148,7 @@ void gld_DrawWeapon(int weaponlump, vissprite_t *vis, dboolean flip, int lightle
   glColor3f(1.0f,1.0f,1.0f);
   if (/*(viewplayer->mo->flags & MF_SHADOW) && */!vis->colormap)
     gld_EndFuzz();
+  glsl_ClearPSpriteLightColormap();
 }
 
 void gld_FillBlock(int x, int y, int width, int height, int col, int trans_percent)

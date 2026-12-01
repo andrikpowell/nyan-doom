@@ -521,5 +521,7 @@ void glsl_PopMainShader(void);
 void glsl_PushFuzzShader(int tic, int sprite, float ratio);
 void glsl_PopFuzzShader(void);
 void glsl_SetLightLevel(float lightlevel);
+void glsl_SetPSpriteLightColormap(int lightcolormap);
+void glsl_ClearPSpriteLightColormap(void);
 
 #endif // _GL_INTERN_H
