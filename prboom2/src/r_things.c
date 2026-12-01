@@ -1526,17 +1526,12 @@ static void R_DrawPSprite (pspdef_t *psp, int tint)
   else
   {
     int lightlevel;
-    sector_t tmpsec;
-    int floorlightlevel, ceilinglightlevel;
 
     if ((vis->colormap==fixedcolormap) || (vis->colormap==fullcolormap))
       lightlevel=255;
     else
     {
-//      lightlevel = (viewplayer->mo->subsector->sector->lightlevel) + (extralight << LIGHTSEGSHIFT);
-      R_FakeFlat( viewplayer->mo->subsector->sector, &tmpsec,
-                  &floorlightlevel, &ceilinglightlevel, NULL, NULL, false);
-      lightlevel = ((floorlightlevel+ceilinglightlevel) >> 1) + (extralight << LIGHTSEGSHIFT);
+      lightlevel = R_SpriteLightLevel(viewplayer->mo->subsector->sector) + (extralight << LIGHTSEGSHIFT);
 
       if (lightlevel < 0)
         lightlevel = 0;
@@ -1568,7 +1563,7 @@ void R_DrawPlayerSprites(void)
                                      : sectors[sector->floorlightsec].tint;
 
   // get light level
-  R_SetSpritelights(sector->lightlevel, tint);
+  R_SetSpritelights(R_SpriteLightLevel(sector), tint);
 
   // clip to screen bounds
   mfloorclip = screenheightarray;
