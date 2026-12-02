@@ -282,19 +282,11 @@ static void R_MapPlane(int y, int x1, int x2, draw_span_vars_t *dsvars)
 static void R_DrawPlaneColumns(const visplane_t *pl, draw_span_vars_t *dsvars)
 {
   int x, y;
-  int miny = viewheight;
-  int maxy = -1;
+  const int miny = pl->miny;
+  const int maxy = pl->maxy;
 
-  for (x = pl->minx; x <= pl->maxx; x++)
-  {
-    if (pl->top[x] != SHRT_MAX && pl->top[x] <= pl->bottom[x])
-    {
-      if (pl->top[x] < miny)
-        miny = pl->top[x];
-      if (pl->bottom[x] > maxy)
-        maxy = pl->bottom[x];
-    }
-  }
+  if (miny > maxy)
+    return;
 
   for (y = miny; y <= maxy; y++)
   {
@@ -438,6 +430,8 @@ visplane_t *R_DupPlane(const visplane_t *pl, int start, int stop)
       new_pl->yscale = pl->yscale;
       new_pl->minx = start;
       new_pl->maxx = stop;
+      new_pl->miny = viewheight;
+      new_pl->maxy = -1;
       for (i = 0; i != SCREENWIDTH; i++)
         new_pl->top[i] = SHRT_MAX;
       return new_pl;
@@ -505,6 +499,8 @@ visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel, int special,
     int i;
     check->minx = viewwidth; // Was SCREENWIDTH -- killough 11/98
     check->maxx = -1;
+    check->miny = viewheight;
+    check->maxy = -1;
 
     for (i = 0; i != SCREENWIDTH; i++)
       check->top[i] = SHRT_MAX;

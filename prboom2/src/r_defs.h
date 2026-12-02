@@ -581,7 +581,8 @@ typedef struct
 typedef struct visplane
 {
   struct visplane *next;        // Next visplane in hash chain -- killough
-  int picnum, lightlevel, minx, maxx;
+  int picnum, lightlevel;
+  int minx, maxx, miny, maxy;
   int tint; // ID24 per-sector colormap
   int special; // heretic
   fixed_t height;

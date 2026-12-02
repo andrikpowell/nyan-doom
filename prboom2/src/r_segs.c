@@ -670,6 +670,8 @@ static void R_RenderSegLoop (void)
       {
         ceilingplane->top[rw_x] = top;
         ceilingplane->bottom[rw_x] = bottom;
+        ceilingplane->miny = MIN(ceilingplane->miny, top);
+        ceilingplane->maxy = MAX(ceilingplane->maxy, bottom);
       }
       // SoM: this should be set here
       ceilingclip[rw_x] = bottom;
@@ -688,6 +690,8 @@ static void R_RenderSegLoop (void)
       {
         floorplane->top[rw_x] = top;
         floorplane->bottom[rw_x] = bottom;
+        floorplane->miny = MIN(floorplane->miny, top);
+        floorplane->maxy = MAX(floorplane->maxy, bottom);
       }
       // SoM: This should be set here to prevent overdraw
       floorclip[rw_x] = top;
