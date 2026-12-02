@@ -1934,7 +1934,7 @@ mobj_t* P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,mobjtype_t type)
     if (type == g_mt_player)         // Except in old demos, players
       mobj->flags |= MF_FRIEND;    // are always friends.
 
-  // TODO: possible mapinfo "passover" flag
+  // MAPINFO_TODO: possible mapinfo "passover" flag
   // if (mobj->flags & MF_SOLID)
     // mobj->flags2 |= MF2_PASSMOBJ;
 
@@ -2329,7 +2329,7 @@ void P_SpawnPlayer (int n, const mapthing_t* mthing)
   else
     mobj = P_SpawnMobj(x,y,z, g_mt_player);
 
-  // TODO: possible "use player start z" mapinfo flag
+  // MAPINFO_TODO: possible "use player start z" mapinfo flag
   //   mobj->z += mthing->height;
 
   if (map_format.zdoom)
@@ -2655,7 +2655,7 @@ mobj_t* P_SpawnMapThing (const mapthing_t* mthing, int index)
   // check for players specially
   if ((player = P_TypeToPlayer(thingtype)) >= 0)
   {
-    // TODO: possible "filter starts" mapinfo flag
+    // MAPINFO_TODO: possible "filter starts" mapinfo flag
     //   if (!P_ShouldSpawnMapThing(options))
     //     return NULL;
 

@@ -138,14 +138,14 @@ const int fake_contrast_value = 16;
 static dboolean R_FakeContrast(seg_t *seg)
 {
   return fake_contrast_mode != FAKE_CONTRAST_MODE_OFF &&
-         // TODO: possible "even fake contrast" mapinfo flag
+         // MAPINFO_TODO: possible "even fake contrast" mapinfo flag
          seg && !(seg->sidedef->flags & SF_NOFAKECONTRAST) && !hexen;
 }
 
 static dboolean R_SmoothLighting(seg_t *seg)
 {
   return fake_contrast_mode == FAKE_CONTRAST_MODE_SMOOTH ||
-         // TODO: possible "smooth fake contrast" mapinfo flag
+         // MAPINFO_TODO: possible "smooth fake contrast" mapinfo flag
          seg->sidedef->flags & SF_SMOOTHLIGHTING;
 }
 
