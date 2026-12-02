@@ -281,11 +281,6 @@ static void R_MapPlane(int y, int x1, int x2, draw_span_vars_t *dsvars)
 //
 static void R_DrawPlaneColumns(const visplane_t *pl, draw_span_vars_t *dsvars)
 {
-  // [R&R] Scale the interpolation interval with resolution.
-  const int leap =
-    SCREENHEIGHT >= 566  ?  (1 << 4) :
-    SCREENHEIGHT >= 283  ?  (1 << 3) : 
-                            (1 << 2);
   int x, y;
   int miny = viewheight;
   int maxy = -1;
@@ -351,9 +346,6 @@ static void R_DrawPlaneColumns(const visplane_t *pl, draw_span_vars_t *dsvars)
   {
     byte *dest;
     const fixed_t xoffset = x - centerx;
-    fixed_t block_xfrac = 0;
-    fixed_t block_yfrac = 0;
-    dboolean block_start_valid = false;
     int remaining;
 
     if (pl->top[x] == SHRT_MAX || pl->top[x] > pl->bottom[x])
@@ -363,55 +355,17 @@ static void R_DrawPlaneColumns(const visplane_t *pl, draw_span_vars_t *dsvars)
     dest = drawvars.topleft + y + x * drawvars.pitch;
     remaining = pl->bottom[x] - y + 1;
 
-    while ((remaining > leap) && (y != centery) && (y + leap != centery) && ((y < centery) == (y + leap < centery)))
+    // Draw the column using precomputed row values
+    while (remaining--)
     {
-      fixed_t xfrac, yfrac, nextxfrac, nextyfrac;
-      fixed_t xfracstep, yfracstep;
-      int count = leap;
-
-      if (!block_start_valid)
+      if (plane_colormap[y])
       {
-        block_xfrac = (fixed_t)((plane_xbase[y] + xoffset * plane_xstep[y]) >> FRACBITS);
-        block_yfrac = (fixed_t)((plane_ybase[y] + xoffset * plane_ystep[y]) >> FRACBITS);
-        block_start_valid = true;
-      }
-
-      xfrac = block_xfrac;
-      yfrac = block_yfrac;
-      nextxfrac = (fixed_t)((plane_xbase[y + leap] + xoffset * plane_xstep[y + leap]) >> FRACBITS);
-      nextyfrac = (fixed_t)((plane_ybase[y + leap] + xoffset * plane_ystep[y + leap]) >> FRACBITS);
-
-      xfracstep = (nextxfrac - xfrac) / leap;
-      yfracstep = (nextyfrac - yfrac) / leap;
-      do
-      {
+        const fixed_t xfrac = (fixed_t)((plane_xbase[y] + xoffset * plane_xstep[y]) >> FRACBITS);
+        const fixed_t yfrac = (fixed_t)((plane_ybase[y] + xoffset * plane_ystep[y]) >> FRACBITS);
         const int spot = ((xfrac >> 16) & 63) | ((yfrac >> 10) & 4032);
 
         *dest = plane_colormap[y][dsvars->source[spot]];
-
-        y++;
-        dest++;
-        xfrac += xfracstep;
-        yfrac += yfracstep;
-      } while (--count);
-
-      block_xfrac = nextxfrac;
-      block_yfrac = nextyfrac;
-      remaining -= leap;
-    }
-
-    // Draw the tail from exact R_MapPlane values instead of interpolating
-    while (remaining--)
-    {
-      fixed_t xfrac, yfrac;
-      int spot;
-
-      xfrac = (fixed_t)((plane_xbase[y] + xoffset * plane_xstep[y]) >> FRACBITS);
-      yfrac = (fixed_t)((plane_ybase[y] + xoffset * plane_ystep[y]) >> FRACBITS);
-      spot = ((xfrac >> 16) & 63) | ((yfrac >> 10) & 4032);
-
-      if (plane_colormap[y])
-        *dest = plane_colormap[y][dsvars->source[spot]];
+      }
 
       y++;
       dest++;
