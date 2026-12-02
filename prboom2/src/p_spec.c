@@ -3281,7 +3281,9 @@ int disable_nuke;  // killough 12/98: nukage disabling cheat
 
 static void P_ApplySectorDamage(player_t *player, int damage, int leak, method_t mod)
 {
-  if (!disable_nuke)
+  const dboolean do_damage = !disable_nuke && !(player->mo->flags & MF_NOCLIP);
+
+  if (do_damage)
     if (!player->powers[pw_ironfeet] || (leak && P_Random(pr_slimehurt) < leak))
       if (!(leveltime & 0x1f))
         P_DamageMobjBy(player->mo, NULL, NULL, damage, mod);
@@ -3362,15 +3364,18 @@ void P_PlayerInCompatibleSector(player_t *player, sector_t *sector)
     if (mbf21 && sector->special & DEATH_MASK)
     {
       int i;
+      const dboolean do_damage = !disable_nuke && !(player->mo->flags & MF_NOCLIP);
 
       switch ((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT)
       {
         case 0:
-          if (!player->powers[pw_invulnerability] && !player->powers[pw_ironfeet] && !disable_nuke)
+          if (!player->powers[pw_invulnerability] &&
+              !player->powers[pw_ironfeet] &&
+              do_damage)
             P_DamageMobj(player->mo, NULL, NULL, 10000);
           break;
         case 1:
-          if (!disable_nuke)
+          if (do_damage)
             P_DamageMobj(player->mo, NULL, NULL, 10000);
           break;
         case 2:
@@ -3387,7 +3392,7 @@ void P_PlayerInCompatibleSector(player_t *player, sector_t *sector)
           break;
       }
     }
-    else if (!disable_nuke)
+    else
     {
       P_ApplyGeneralizedSectorDamage(player, (sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT, mod);
     }
@@ -5795,7 +5800,7 @@ static void P_ApplyHereticSectorDamage(player_t *player, int damage, method_t mo
     int damage_interval = 31;
     mobj_t* inflictor = NULL;
 
-    if (disable_nuke)
+    if (disable_nuke || (player->mo->flags & MF_NOCLIP))
       return;
 
     if (mod == MOD_Slime)
@@ -5944,7 +5949,7 @@ void P_PlayerOnSpecialFlat(player_t * player, int floorType)
     {                           // Player is not touching the floor
         return;
     }
-    if (disable_nuke)
+    if (disable_nuke || (player->mo->flags & MF_NOCLIP))
     {
         return;
     }
