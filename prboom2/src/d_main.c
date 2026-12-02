@@ -236,7 +236,8 @@ const int nepisode_iwads = sizeof episode_iwads/sizeof*episode_iwads;
 
 static dboolean D_UseFastMouseInput(void)
 {
-  return movement_smooth &&
+  return dsda_IntConfig(dsda_config_mouse_fast_polling) &&
+         movement_smooth &&
          !menuactive &&
          gamestate == GS_LEVEL &&
          !dsda_Paused() &&
@@ -451,7 +452,7 @@ void D_Display (fixed_t frac)
   if (!I_StartDisplay())
     return;
 
-  if (movement_smooth)
+  if (dsda_IntConfig(dsda_config_mouse_fast_polling) && movement_smooth)
   {
     // If not automap mouse panning
     if (!(automap_input && automap_mouse_pan && !automap_follow))

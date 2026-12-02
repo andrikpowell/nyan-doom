@@ -165,15 +165,20 @@ void R_InterpolateView(player_t *player, fixed_t frac)
       viewangle = walkcamera.PrevAngle + FixedMul (frac, walkcamera.angle - walkcamera.PrevAngle);
       viewpitch = walkcamera.PrevPitch + FixedMul (frac, walkcamera.pitch - walkcamera.PrevPitch);
 
-      if (localview.useangle)
-        viewangle = walkcamera.angle - ((angle_t)(short)localview.angle << FRACBITS);
+      if (dsda_IntConfig(dsda_config_mouse_fast_polling))
+      {
+        if (localview.useangle)
+          viewangle = walkcamera.angle - ((angle_t)(short)localview.angle << FRACBITS);
 
-      if (localview.usepitch && P_WalkCameraFreeAim())
-        viewpitch = G_LocalViewPitch(walkcamera.pitch, (short)localview.pitch);
+        if (localview.usepitch && P_WalkCameraFreeAim())
+          viewpitch = G_LocalViewPitch(walkcamera.pitch, (short)localview.pitch);
+      }
     }
     else
     {
       const dboolean use_localview = (
+        // Fast mouse enabled.
+        dsda_IntConfig(dsda_config_mouse_fast_polling) &&
         // Don't use localview if the player is spying.
         player == &players[consoleplayer] &&
         // Don't use localview if the player is dead.

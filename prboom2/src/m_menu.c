@@ -5580,6 +5580,7 @@ setup_menu_t mouse_adv_settings[] = {
   { "Dbl-Click As Use", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_doubleclick_as_use },
   { "Vertical Mouse Movement", S_YESNO, m_conf, g_all, G3_X, dsda_config_vertmouse },
   { "Carry Fractional Tics", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_carrytics },
+  { "Fast Mouse Polling", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_fast_polling },
   EMPTY_LINE,
   { "Mouse Menu Navigation", S_YESNO, m_conf, g_all, G2_X, dsda_config_mouse_menu_navigation },
 

@@ -56,6 +56,7 @@
 #include "doomtype.h"
 #include "v_video.h"
 #include "r_draw.h"
+#include "r_fps.h"
 #include "r_things.h"
 #include "r_plane.h"
 #include "r_main.h"
@@ -1621,6 +1622,39 @@ static void DeactivateMouse(void)
   SDL_SetWindowRelativeMouseMode(sdl_window, false);
 }
 
+// Interpolates mouse input to mitigate stuttering
+static void CorrectMouseStutter(int *x, int *y)
+{
+  static int x_remainder_old, y_remainder_old;
+  int x_remainder, y_remainder;
+  fixed_t fractic, correction_factor;
+
+  if (!dsda_IntConfig(dsda_config_mouse_stutter_correction))
+  {
+    return;
+  }
+
+  if (movement_smooth && dsda_IntConfig(dsda_config_mouse_fast_polling))
+  {
+    return;
+  }
+
+  fractic = (fixed_t)dsda_TickElapsedTime();
+
+  *x += x_remainder_old;
+  *y += y_remainder_old;
+
+  correction_factor = FixedDiv(fractic, fractic + 1000000 / TICRATE);
+
+  x_remainder = FixedMul(*x, correction_factor);
+  *x -= x_remainder;
+  x_remainder_old = x_remainder;
+
+  y_remainder = FixedMul(*y, correction_factor);
+  *y -= y_remainder;
+  y_remainder_old = y_remainder;
+}
+
 static void UpdatePlaybackMouseTimer(void)
 {
   if (demoplayback && !menuactive && mouse_hide_timer > 0 && !dsda_SkipMode())
@@ -1652,6 +1686,7 @@ void I_ReadMouse(void)
     SDL_GetRelativeMouseState(&mouse_x, &mouse_y);
     x = (int)mouse_x;
     y = (int)mouse_y;
+    CorrectMouseStutter(&x, &y);
 
     if (x != 0 || y != 0)
     {
