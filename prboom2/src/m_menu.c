@@ -4639,7 +4639,7 @@ setup_menu_t keys_toggles_settings[] = {
   { "FPS",                  S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_fps },
   { "Show Alive Monsters",  S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_showalive },
   { "Show Target's Health", S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0, dsda_input_target_health },
-  { "Free Camera",          S_INPUT|S_NYAN, m_scrn, g_all, MS_X, 0,  nyan_input_freecamera },
+  { "Free Camera",          S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0,  nyan_input_freecamera },
   EMPTY_LINE,
   TITLE("Cycle", MS_X),
   { "Cycle Input Profile",  S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_cycle_profile },
@@ -5513,7 +5513,7 @@ setup_menu_t* audio_settings[] =
 };
 
 setup_menu_t audio_adv_settings[] = {
-  { "Music Auto Gain", S_YESNO, m_conf, g_all, G3_X, dsda_config_music_auto_gain },
+  { "Music Auto Gain", S_YESNO, m_conf, g_all, G_X, dsda_config_music_auto_gain },
   EMPTY_LINE,
   { "Number of Sound Channels", S_THERMO, m_conf, g_all, G_X, dsda_config_snd_channels },
   EMPTY_LINE,
@@ -5582,7 +5582,7 @@ setup_menu_t mouse_adv_settings[] = {
   { "Carry Fractional Tics", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_carrytics },
   { "Mouse Stutter Correction", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_stutter_correction },
   EMPTY_LINE,
-  { "Mouse Menu Navigation", S_YESNO, m_conf, g_all, G2_X, dsda_config_mouse_menu_navigation },
+  { "Mouse Menu Navigation", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_menu_navigation },
 
   FINAL_ENTRY
 };
