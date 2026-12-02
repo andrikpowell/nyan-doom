@@ -182,7 +182,7 @@ void R_InterpolateView(player_t *player, fixed_t frac)
         // Don't use localview if the player is spying.
         player == &players[consoleplayer] &&
         // Don't use localview if the player is dead.
-        player->health > 0 &&
+        player->playerstate != PST_DEAD &&
         // Don't use localview if the player just teleported.
         !player->mo->reactiontime &&
         // Don't use localview if a demo is playing.

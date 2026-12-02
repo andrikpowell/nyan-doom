@@ -1279,6 +1279,9 @@ void I_InitGraphics(void)
     /* Set the video mode */
     I_UpdateVideoMode();
 
+    // Mouse motion is based on SDL_GetRelativeMouseState() values only.
+    SDL_SetEventEnabled(SDL_EVENT_MOUSE_MOTION, false);
+
     //e6y: setup the window title
     I_SetWindowCaption();
 
@@ -1683,6 +1686,7 @@ void I_ReadMouse(void)
     float mouse_x, mouse_y;
     int x, y;
 
+    SDL_PumpEvents();
     SDL_GetRelativeMouseState(&mouse_x, &mouse_y);
     x = (int)mouse_x;
     y = (int)mouse_y;

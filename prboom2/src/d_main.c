@@ -452,15 +452,8 @@ void D_Display (fixed_t frac)
   if (!I_StartDisplay())
     return;
 
-  if (dsda_IntConfig(dsda_config_mouse_fast_polling) && movement_smooth)
-  {
-    // If not automap mouse panning
-    if (!(automap_input && automap_mouse_pan && !automap_follow))
-    {
-      if (dsda_AllowMouse())
-        I_ReadMouse();
-    }
-  }
+  if (D_UseFastMouseInput() && dsda_AllowMouse())
+    I_ReadMouse();
 
   if (setsizeneeded) {               // change the view size if needed
     R_ExecuteSetViewSize();
