@@ -505,10 +505,15 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
           FixedDiv(thing->x - line->v1->x, line->dx) :
           FixedDiv(thing->y - line->v1->y, line->dy) ;
 
+        fixed_t sourcepos = pos;
+
         // Get the angle between the two linedefs, for rotating
         // orientation and momentum. Rotate 180 degrees, and flip
         // the position across the exit linedef, if reversed.
-        angle_t angle = (reverse ? pos = FRACUNIT-pos, 0 : ANG180) +
+        if (reverse)
+          pos = FRACUNIT - pos;
+
+        angle_t angle = (reverse ? 0 : ANG180) +
           R_PointToAngle2(0, 0, l->dx, l->dy) -
           R_PointToAngle2(0, 0, line->dx, line->dy);
 
@@ -546,7 +551,6 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
         fixed_t z = thing->z - thing->floorz;
 
         // Fix Jittery Silent Teleports
-        fixed_t sourcepos = pos;
         fixed_t destx = x;
         fixed_t desty = y;
 
