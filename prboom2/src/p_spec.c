@@ -3366,11 +3366,12 @@ void P_PlayerInCompatibleSector(player_t *player, sector_t *sector)
       switch ((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT)
       {
         case 0:
-          if (!player->powers[pw_invulnerability] && !player->powers[pw_ironfeet])
+          if (!player->powers[pw_invulnerability] && !player->powers[pw_ironfeet] && !disable_nuke)
             P_DamageMobj(player->mo, NULL, NULL, 10000);
           break;
         case 1:
-          P_DamageMobj(player->mo, NULL, NULL, 10000);
+          if (!disable_nuke)
+            P_DamageMobj(player->mo, NULL, NULL, 10000);
           break;
         case 2:
           for (i = 0; i < g_maxplayers; i++)
