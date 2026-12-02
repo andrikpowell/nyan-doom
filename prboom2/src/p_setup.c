@@ -786,10 +786,6 @@ static void P_InitializeSectorDefaults(sector_t *ss)
   ss->floorsky = 0;
   ss->ceilingsky = 0;
 
-  // [kb] For R_WiggleFix
-  ss->cachedheight = 0;
-  ss->scaleindex = 0;
-
   // hexen
   ss->seqType = SEQTYPE_STONE;    // default seqType
 

@@ -188,10 +188,6 @@ typedef struct sector_s
   short spawn_special;
   short tag;
 
-  // [kb] For R_FixWiggle
-  int cachedheight;
-  int scaleindex;
-
   //e6y
   int INTERP_SectorFloor;
   int INTERP_SectorCeiling;
@@ -475,7 +471,8 @@ typedef struct drawseg_s
 {
   seg_t *curline;
   short x1, x2;
-  fixed_t scale1, scale2, scalestep;
+  fixed_t scale1, scale2;
+  int64_t scalestep;
   int silhouette;                       // 0=none, 1=bottom, 2=top, 3=both
   fixed_t bsilheight;                   // do not clip sprites above this
   fixed_t tsilheight;                   // do not clip sprites below this

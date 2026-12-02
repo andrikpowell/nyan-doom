@@ -441,7 +441,7 @@ static vissprite_t *R_NewVisSprite(void)
 int   *mfloorclip;   // dropoff overflow
 int   *mceilingclip; // dropoff overflow
 fixed_t spryscale;
-int64_t sprtopscreen; // R_WiggleFix
+int64_t sprtopscreen;
 int colheight; // Scaled software fuzz
 
 void R_DrawMaskedColumn(
@@ -454,8 +454,8 @@ void R_DrawMaskedColumn(
 )
 {
   int     i;
-  int64_t     topscreen; // R_WiggleFix
-  int64_t     bottomscreen; // R_WiggleFix
+  int64_t     topscreen;
+  int64_t     bottomscreen;
   fixed_t basetexturemid = dcvars->texturemid;
   dboolean tutti_frutti = false;
 
@@ -658,7 +658,7 @@ static void R_DrawVisSprite(vissprite_t *vis)
   dcvars.texturemid = vis->texturemid;
   frac = vis->startfrac;
   spryscale = vis->scale;
-  sprtopscreen = centeryfrac - FixedMul(dcvars.texturemid,spryscale);
+  sprtopscreen = centeryfrac - FixedMul64(dcvars.texturemid, spryscale);
 
   // check to see if weapon is a vissprite
   if(vis->mobjflags & MF_PLAYERSPRITE)
@@ -671,8 +671,8 @@ static void R_DrawVisSprite(vissprite_t *vis)
 
   if (vis->floorclip && !(vis->mobjflags & MF_PLAYERSPRITE))
   {
-    fixed_t sprbotscreen = (fixed_t)(sprtopscreen + FixedMul(LittleShort(patch->height) << FRACBITS, spryscale));
-    dcvars.baseclip = (sprbotscreen - FixedMul(vis->floorclip, spryscale)) >> FRACBITS;
+    int64_t sprbotscreen = sprtopscreen + (int64_t)LittleShort(patch->height) * spryscale;
+    dcvars.baseclip = (int)((sprbotscreen - FixedMul64(vis->floorclip, spryscale)) >> FRACBITS);
   }
 
   for (dcvars.x=vis->x1 ; dcvars.x<=vis->x2 ; dcvars.x++, frac += vis->xiscale)

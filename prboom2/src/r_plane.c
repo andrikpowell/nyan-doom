@@ -114,9 +114,6 @@ static int *spanstart = NULL;                // killough 2/8/98
 //
 
 // killough 2/8/98: make variables static
-
-static fixed_t *cachedheight = NULL;
-
 // [R&R] Cache plane values per row for transposed drawing
 static int64_t *plane_xstep = NULL;
 static int64_t *plane_ystep = NULL;
@@ -134,8 +131,6 @@ void R_InitPlanesRes(void)
   if (ceilingclip) Z_Free(ceilingclip);
   if (spanstart) Z_Free(spanstart);
 
-  if (cachedheight) Z_Free(cachedheight);
-
   if (plane_xstep) Z_Free(plane_xstep);
   if (plane_ystep) Z_Free(plane_ystep);
   if (plane_xbase) Z_Free(plane_xbase);
@@ -148,8 +143,6 @@ void R_InitPlanesRes(void)
   floorclip = Z_Calloc(1, SCREENWIDTH * sizeof(*floorclip));
   ceilingclip = Z_Calloc(1, SCREENWIDTH * sizeof(*ceilingclip));
   spanstart = Z_Calloc(1, SCREENHEIGHT * sizeof(*spanstart));
-
-  cachedheight = Z_Calloc(1, SCREENHEIGHT * sizeof(*cachedheight));
 
   plane_xstep = Z_Calloc(1, SCREENHEIGHT * sizeof(*plane_xstep));
   plane_ystep = Z_Calloc(1, SCREENHEIGHT * sizeof(*plane_ystep));
@@ -383,9 +376,6 @@ void R_ClearPlanes(void)
       freehead = &(*freehead)->next;
 
   lastopening = openings;
-
-  // texture calculation
-  memset (cachedheight, 0, SCREENHEIGHT * sizeof(*cachedheight));
 }
 
 // New function, by Lee Killough
