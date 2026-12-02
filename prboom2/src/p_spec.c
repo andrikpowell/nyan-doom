@@ -5790,6 +5790,35 @@ void P_CrossHereticSpecialLine(line_t * line, int side, mobj_t * thing, dboolean
     }
 }
 
+static void P_ApplyHereticSectorDamage(player_t *player, int damage, method_t mod)
+{
+    int damage_interval = 31;
+    mobj_t* inflictor = NULL;
+
+    if (disable_nuke)
+      return;
+
+    if (mod == MOD_Slime)
+    {
+      damage_interval = 31;
+      inflictor = NULL;
+    }
+    else if (mod == MOD_Lava)
+    {
+      damage_interval = 15;
+      inflictor = &LavaInflictor;
+    }
+
+    if (!(leveltime & damage_interval))
+    {
+      P_DamageMobjBy(player->mo, inflictor, NULL, damage, mod);
+
+      // Play sfx + spawn splash
+      if (mod == MOD_Lava)
+        P_HitFloor(player->mo);
+    }
+}
+
 void P_PlayerInHereticSector(player_t * player, sector_t * sector)
 {
     static int pushTab[5] = {
@@ -5803,32 +5832,17 @@ void P_PlayerInHereticSector(player_t * player, sector_t * sector)
     switch (sector->special)
     {
         case 7:                // Damage_Sludge
-            if (!(leveltime & 31))
-            {
-                P_DamageMobjBy(player->mo, NULL, NULL, 4, MOD_Slime);
-            }
+            P_ApplyHereticSectorDamage(player, 4, MOD_Slime);
             break;
         case 5:                // Damage_LavaWimpy
-            if (!(leveltime & 15))
-            {
-                P_DamageMobjBy(player->mo, &LavaInflictor, NULL, 5, MOD_Lava);
-                P_HitFloor(player->mo);
-            }
+            P_ApplyHereticSectorDamage(player, 5, MOD_Lava);
             break;
         case 16:               // Damage_LavaHefty
-            if (!(leveltime & 15))
-            {
-                P_DamageMobjBy(player->mo, &LavaInflictor, NULL, 8, MOD_Lava);
-                P_HitFloor(player->mo);
-            }
+            P_ApplyHereticSectorDamage(player, 8, MOD_Lava);
             break;
         case 4:                // Scroll_EastLavaDamage
             P_Thrust(player, 0, 2048 * 28);
-            if (!(leveltime & 15))
-            {
-                P_DamageMobjBy(player->mo, &LavaInflictor, NULL, 5, MOD_Lava);
-                P_HitFloor(player->mo);
-            }
+            P_ApplyHereticSectorDamage(player, 5, MOD_Lava);
             break;
         case 9:                // SecretArea
             P_CollectSecretVanilla(sector, player);
@@ -5928,6 +5942,10 @@ void P_PlayerOnSpecialFlat(player_t * player, int floorType)
 {
     if (player->mo->z != player->mo->floorz)
     {                           // Player is not touching the floor
+        return;
+    }
+    if (disable_nuke)
+    {
         return;
     }
     switch (floorType)
