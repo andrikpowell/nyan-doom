@@ -225,4 +225,7 @@ typedef enum
 
 void AM_SetPlayerArrow(void);
 
+void AM_DoLineTrace(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
+void AM_ResetLineTraces(void);
+
 #endif

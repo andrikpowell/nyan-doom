@@ -215,7 +215,7 @@ typedef struct
 } menuitem_t;
 
 #define MENUF_TEXTINPUT 0x01
-#define MENUF_OPTLUMP   0x02 // [Nugget] Optional graphic lump
+#define MENUF_OPTLUMP   0x02    // make graphic lump optional
 
 typedef struct menu_s
 {

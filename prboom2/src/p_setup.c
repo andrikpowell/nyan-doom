@@ -4103,6 +4103,8 @@ void P_SetupLevel(int episode, int map, int skill)
   {
     AM_Start(AM_OPEN_MINIMAP);
   }
+
+  AM_ResetLineTraces();
 }
 
 //
