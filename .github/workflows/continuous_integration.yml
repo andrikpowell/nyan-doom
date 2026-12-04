@@ -169,6 +169,10 @@ jobs:
         if: runner.os == 'Linux'
         run: cmake --build fluidsynth-build
 
+      - name: Install FluidSynth (Linux)
+        if: runner.os == 'Linux'
+        run: cmake --install fluidsynth-build
+
       - name: Install Dependencies (macOS)
         if: runner.os == 'macOS'
         run: brew bundle
