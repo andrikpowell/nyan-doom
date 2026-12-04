@@ -118,6 +118,7 @@ jobs:
             ninja-build \
             pkg-config \
             libxmp-dev \
+            libebur128-dev \
             libgl-dev \
             libglu1-mesa-dev \
             libmad0-dev \
