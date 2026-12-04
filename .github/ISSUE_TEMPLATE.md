@@ -10,7 +10,7 @@
 
 <!-- Modify this section to match your environment, and add anything else that might be useful -->
 
-- Version: v1.6.3
+- Version: v1.6.4
 - Renderer: OpenGL
 - OS: Windows 11
 - Source: Official release on GitHub
