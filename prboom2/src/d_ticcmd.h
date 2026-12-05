@@ -54,6 +54,7 @@ typedef struct
   signed char forwardmove;  /* *2048 for move       */
   signed char sidemove; /* *2048 for move       */
   signed short  angleturn;  /* <<16 for angle delta */
+  signed short ticangleturn; // Local angle delta for composite input only.
   byte  buttons;
 
   // heretic

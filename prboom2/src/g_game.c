@@ -206,6 +206,8 @@ dboolean casual_freecamera;
 // with the same mouse behaviour as when recording,
 // but without having to be recording every time.
 int shorttics;
+static dboolean lowres_turn;
+static dboolean fake_longtics;
 
 //
 // controls (have defaults)
@@ -216,15 +218,16 @@ int shorttics;
 #define QUICKREVERSE (short)32768 // 180 degree reverse                    // phares
 
 fixed_t forwardmove[2] = {0x19, 0x32};
-fixed_t sidemove[2]    = {0x18, 0x28};
+fixed_t default_sidemove[2] = {0x18, 0x28};
+fixed_t *sidemove = default_sidemove;
 fixed_t angleturn[3]   = {640, 1280, 320};  // + slow turn
 fixed_t flyspeed[2]    = {1*256, 3*256};
 
 static int     turnheld;       // for accelerative turning
 
 // mouse values are used once
-static int   mousex;
-static int   mousey;
+static float mousex;
+static float mousey;
 static int   dclicktime;
 static int   dclickstate;
 static int   dclicks;
@@ -234,6 +237,10 @@ static int   dclicks2;
 
 static int left_analog_x;
 static int left_analog_y;
+static int analog_look_x;
+static int analog_look_y;
+static dboolean analog_look_angle;
+static dboolean analog_look_pitch;
 
 // Game events info
 static buttoncode_t special_event; // Event triggered by local player, to send
@@ -267,26 +274,195 @@ void G_DoTeleportNewMap(void);
 static void Hexen_G_DoReborn(int playernum);
 // end hexen
 
-typedef enum
+//
+// Side Movement
+//
+
+static int RoundSide_Strict(double side)
 {
-  carry_vertmouse,
-  carry_mousex,
-  carry_mousey,
-  NUMDOUBLECARRY
-} double_carry_t;
+    return lround(side * 0.5) * 2; // Even values only.
+}
 
-static double double_carry[NUMDOUBLECARRY];
-
-static int G_CarryDouble(double_carry_t c, double value)
+static int RoundSide_Full(double side)
 {
-  int truncated_result;
-  double true_result;
+    return lround(side);
+}
 
-  true_result = double_carry[c] + value;
-  truncated_result = (int) true_result;
-  double_carry[c] = true_result - truncated_result;
+static int (*RoundSide)(double side);
 
-  return truncated_result;
+void G_UpdateSideMove(void)
+{
+    if (dsda_StrictMode())
+    {
+        RoundSide = RoundSide_Strict;
+        sidemove = default_sidemove;
+    }
+    else
+    {
+        RoundSide = RoundSide_Full;
+        sidemove = dsda_IntConfig(dsda_config_movement_strafe50) ? forwardmove : default_sidemove;
+    }
+}
+
+//
+// Error Accumulation
+//
+
+typedef struct
+{
+  double angle;
+  double pitch;
+  double side;
+  double vert;
+} carry_t;
+
+static carry_t prevcarry, carry;
+static ticcmd_t basecmd;
+
+static void G_UpdateCarry(void)
+{
+  prevcarry = carry;
+}
+
+static void G_ClearCarry(void)
+{
+  memset(&prevcarry, 0, sizeof(prevcarry));
+  memset(&carry, 0, sizeof(carry));
+}
+
+static int CarryError(double value, const double *prevcarry, double *carry)
+{
+  const double desired = value + *prevcarry;
+  const int actual = lround(desired);
+  *carry = desired - actual;
+  return actual;
+}
+
+static signed short CarryAngleTic_Full(double angle)
+{
+  return CarryError(angle, &prevcarry.angle, &carry.angle);
+}
+
+static signed short CarryAngle_Full(double angle)
+{
+  const signed short fullres = CarryAngleTic_Full(angle);
+
+  localview.angle = (int)fullres * FRACUNIT;
+
+  return fullres;
+}
+
+// Round to nearest 256 for single byte turning. From Chocolate Doom.
+#define BYTE_TURN(x) (((x) + 128) & 0xff00)
+
+static short CarryAngle_FakeLongTics(double angle)
+{
+    return (localview.angleoffset = BYTE_TURN(CarryAngle_Full(angle)));
+}
+
+static short CarryAngleTic_LowRes(double angle)
+{
+    const double fullres = angle + prevcarry.angle;
+    const short lowres = BYTE_TURN((short)lround(fullres));
+    carry.angle = fullres - lowres;
+    return lowres;
+}
+
+static short CarryAngle_LowRes(double angle)
+{
+    const short lowres = CarryAngleTic_LowRes(angle);
+    localview.angle = lowres << FRACBITS;
+    return lowres;
+}
+
+static signed short (*G_CarryAngleTic)(double angle);
+static signed short (*G_CarryAngle)(double angle);
+static void (*UpdateLocalView)(void);
+
+// Raw input shows a turn before the tic that carries it has been simulated.
+// That is only sound when the simulation consumes every built tic, so a
+// multiplayer client keeps the interpolated camera unless rollback, which
+// compensates for the tics the simulation has not reached yet.
+
+dboolean G_RawInputActive(void)
+{
+    return movement_smooth && dsda_IntConfig(dsda_config_mouse_fast_polling)
+           && (!netgame || solo_net);// || RB_RawCameraAllowed());
+}
+
+dboolean G_UseLocalView(const player_t *player)
+{
+  return ((G_RawInputActive() || (lowres_turn && fake_longtics)) &&
+          player == &players[consoleplayer] &&
+          player->playerstate != PST_DEAD &&
+          !player->mo->reactiontime &&
+          !demoplayback &&
+          (!netgame || solo_net));
+}
+
+static void ClearLocalView(void)
+{
+  localview.angle = 0;
+  localview.pitch = 0;
+  localview.rawangle = 0.0;
+  localview.rawpitch = 0.0;
+  localview.oldlerpangle = 0;
+  localview.lerpangle = 0;
+  localview.angleoffset = 0;
+}
+
+static void UpdateLocalView_FakeLongTics(void)
+{
+  localview.angle -= (int)localview.angleoffset * FRACUNIT;
+  localview.rawangle -= localview.angleoffset;
+  localview.angleoffset = 0;
+  localview.pitch = 0;
+  localview.rawpitch = 0.0;
+  localview.oldlerpangle = localview.lerpangle;
+  localview.lerpangle = localview.angle;
+}
+
+static void G_UpdateAngleFunctions(void)
+{
+  G_CarryAngleTic = lowres_turn ? CarryAngleTic_LowRes : CarryAngleTic_Full;
+  G_CarryAngle = G_CarryAngleTic;
+
+  if (lowres_turn && fake_longtics)
+  {
+    G_CarryAngle = CarryAngle_FakeLongTics;
+  }
+  else if (G_RawInputActive())
+  {
+    G_CarryAngle = lowres_turn ? CarryAngle_LowRes : CarryAngle_Full;
+  }
+}
+
+static void G_UpdateLocalViewFunction(void)
+{
+  if (lowres_turn && fake_longtics)
+    UpdateLocalView = UpdateLocalView_FakeLongTics;
+  else
+    UpdateLocalView = ClearLocalView;
+}
+
+static int G_CarryPitch(double pitch)
+{
+  const short result = CarryError(pitch, &prevcarry.pitch, &carry.pitch);
+  localview.pitch = dsda_IntToFixed(result);
+  return result;
+}
+
+static int G_CarrySide(double side)
+{
+    const double desired = side + prevcarry.side;
+    const int actual = RoundSide(desired);
+    carry.side = desired - actual;
+    return actual;
+}
+
+static int G_CarryVert(double vert)
+{
+  return CarryError(vert, &prevcarry.vert, &carry.vert);
 }
 
 static void G_DoSaveGame(dboolean via_cmd);
@@ -321,17 +497,8 @@ void G_SetSpeed(dboolean reset)
 
   forwardmove[0] = player_class->forwardmove[0];
   forwardmove[1] = player_class->forwardmove[1];
-
-  if(dsda_AlwaysSR50())
-  {
-    sidemove[0] = player_class->forwardmove[0];
-    sidemove[1] = player_class->forwardmove[1];
-  }
-  else
-  {
-    sidemove[0] = player_class->sidemove[0];
-    sidemove[1] = player_class->sidemove[1];
-  }
+  default_sidemove[0] = player_class->sidemove[0];
+  default_sidemove[1] = player_class->sidemove[1];
 
   {
     int turbo_scale = dsda_TurboScale();
@@ -340,8 +507,8 @@ void G_SetSpeed(dboolean reset)
     {
       forwardmove[0] = player_class->forwardmove[0] * turbo_scale / 100;
       forwardmove[1] = player_class->forwardmove[1] * turbo_scale / 100;
-      sidemove[0] = sidemove[0] * turbo_scale / 100;
-      sidemove[1] = sidemove[1] * turbo_scale / 100;
+      default_sidemove[0] = default_sidemove[0] * turbo_scale / 100;
+      default_sidemove[1] = default_sidemove[1] * turbo_scale / 100;
 
       if (forwardmove[0] > 127)
         forwardmove[0] = 127;
@@ -349,13 +516,15 @@ void G_SetSpeed(dboolean reset)
       if (forwardmove[1] > 127)
         forwardmove[1] = 127;
 
-      if (sidemove[0] > 127)
-        sidemove[0] = 127;
+      if (default_sidemove[0] > 127)
+        default_sidemove[0] = 127;
 
-      if (sidemove[1] > 127)
-        sidemove[1] = 127;
+      if (default_sidemove[1] > 127)
+        default_sidemove[1] = 127;
     }
   }
+
+  G_UpdateSideMove();
 }
 
 static double mouse_sensitivity_horiz;
@@ -376,10 +545,70 @@ void G_UpdateMouseSensitivity(void)
   mouse_strafe_divisor = dsda_IntConfig(dsda_config_movement_mousestrafedivisor);
 }
 
+static double G_CalcMouseAngle(float x)
+{
+  return mouse_sensitivity_horiz * AccelerateMouse(x);
+}
+
+static double G_CalcMousePitch(float y)
+{
+  double pitch = mouse_sensitivity_mlook * AccelerateMouse(y);
+
+  return dsda_IntConfig(dsda_config_movement_mouseinvert) ? pitch : -pitch;
+}
+
+static double G_CalcMouseSide(float x)
+{
+  return G_CalcMouseAngle(x) / mouse_strafe_divisor;
+}
+
+static double G_CalcMouseVert(float y)
+{
+  return mouse_sensitivity_vert * AccelerateMouse(y) / 8;
+}
+
+static void G_PrepTiccmd(void)
+{
+  ticcmd_t *cmd = &basecmd;
+
+  lowres_turn = (demorecording && !longtics) || shorttics;
+  fake_longtics = dsda_IntConfig(dsda_config_fake_longtics);
+  G_UpdateAngleFunctions();
+  G_UpdateLocalViewFunction();
+
+  if (dsda_InputActive(dsda_input_strafe))
+  {
+    carry.angle = prevcarry.angle;
+    localview.rawangle = 0.0;
+    localview.angle = 0;
+    cmd->angleturn = 0;
+  }
+  else
+  {
+    if (mousex)
+    {
+      localview.rawangle -= G_CalcMouseAngle(mousex);
+      cmd->angleturn = G_CarryAngle(localview.rawangle);
+      mousex = 0;
+    }
+  }
+
+  if (mousey && (dsda_FreeAim() || P_WalkCameraFreeAim()))
+  {
+    localview.rawpitch += G_CalcMousePitch(mousey);
+    mlooky = G_CarryPitch(localview.rawpitch);
+    mousey = 0;
+  }
+}
+
 void G_ResetMotion(void)
 {
   mousex = mousey = 0;
   left_analog_x = left_analog_y = 0;
+  analog_look_x = analog_look_y = 0;
+  analog_look_angle = analog_look_pitch = false;
+  memset(&basecmd, 0, sizeof(basecmd));
+  R_ResetLocalView();
 }
 
 static void G_ConvertAnalogMotion(int speed, int *forward, int *side)
@@ -412,6 +641,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   int bstrafe;
   int speed;
   int tspeed;
+  int angle;
   int forward;
   int side;
   int newweapon;                                          // phares
@@ -422,10 +652,29 @@ void G_BuildTiccmd(ticcmd_t* cmd)
 
   strict_input = dsda_StrictMode();
 
+  // Assume localview can be used unless mouse input is interrupted by other
+  // inputs that apply turning or looking up/down (e.g. keyboard or gamepad).
+  localview.useangle = true;
+  localview.usepitch = !analog_look_pitch;
+
   G_SetSpeed(false);
   dsda_EvaluateSkipModeBuildTiccmd();
 
-  memset(cmd, 0, sizeof(*cmd));
+  G_PrepTiccmd();
+
+  memcpy(cmd, &basecmd, sizeof(*cmd));
+  memset(&basecmd, 0, sizeof(basecmd));
+
+  {
+    int quickstart_mouse = -cmd->angleturn;
+    int prepared_mouse = quickstart_mouse;
+
+    dsda_ApplyQuickstartMouseCache(&quickstart_mouse);
+    cmd->angleturn = -quickstart_mouse;
+
+    if (quickstart_mouse != prepared_mouse)
+      localview.rawangle = -quickstart_mouse;
+  }
 
   if (demoplayback && demorecording)
   {
@@ -437,7 +686,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   //e6y: the "RUN" key inverts the autorun state
   speed = (dsda_InputActive(dsda_input_speed) ? !dsda_AutoRun() : dsda_AutoRun()); // phares
 
-  forward = side = 0;
+  angle = forward = side = 0;
 
   // use two stage accelerative turning on the keyboard
   if (dsda_InputActive(dsda_input_turnright) || dsda_InputActive(dsda_input_turnleft))
@@ -457,7 +706,9 @@ void G_BuildTiccmd(ticcmd_t* cmd)
       if (strict_input)
         doom_printf("180 key disabled by strict mode");
       else
-        cmd->angleturn += QUICKREVERSE;
+      {
+        angle += QUICKREVERSE;
+      }
     }
   }
 
@@ -473,9 +724,13 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   else
   {
     if (dsda_InputActive(dsda_input_turnright))
-      cmd->angleturn -= angleturn[tspeed];
+    {
+      angle -= angleturn[tspeed];
+    }
     if (dsda_InputActive(dsda_input_turnleft))
-      cmd->angleturn += angleturn[tspeed];
+    {
+      angle += angleturn[tspeed];
+    }
   }
 
   if (dsda_InputActive(dsda_input_forward))
@@ -518,15 +773,18 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if (dsda_InputActive(dsda_input_lookup))
     {
       look = lspeed;
+      localview.usepitch = false;
     }
     if (dsda_InputActive(dsda_input_lookdown))
     {
       look = -lspeed;
+      localview.usepitch = false;
     }
 
     if (dsda_InputActive(dsda_input_lookcenter))
     {
       look = TOCENTER;
+      localview.usepitch = false;
     }
 
     // Fly up/down/drop keys
@@ -542,6 +800,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     {
       flyheight = TOCENTER;
       look = TOCENTER;
+      localview.usepitch = false;
     }
 
     // Use artifact key
@@ -733,7 +992,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   {
     short look;
 
-    look = mlooky;
+    look = mlooky + analog_look_y;
 
     if (look)
     {
@@ -943,34 +1202,41 @@ void G_BuildTiccmd(ticcmd_t* cmd)
 
   if (dsda_VertMouse())
   {
-    forward += mousey;
+    forward += G_CarryVert(G_CalcMouseVert(mousey));
   }
-
-  dsda_ApplyQuickstartMouseCache(&mousex);
 
   if (strafe)
   {
-    static double mousestrafe_carry = 0;
-    int delta;
-    double true_delta;
-
-    true_delta = mousestrafe_carry +
-                 (double) mousex / mouse_strafe_divisor;
-
-    delta = (int) true_delta;
-    delta = (delta / 2) * 2;
-    mousestrafe_carry = true_delta - delta;
-
-    side += delta;
+    const double mouseside = G_CalcMouseSide(mousex);
+    side += G_CarrySide(mouseside);
     side = (side / 2) * 2; // only even values are possible
   }
-  else
-    cmd->angleturn -= mousex; /* mead now have enough dynamic range 2-10-00 */
+
+  if (analog_look_angle)
+  {
+    angle -= analog_look_x;
+  }
+
+  if (angle)
+  {
+    const signed short old_angleturn = cmd->angleturn;
+
+    angle = G_CarryAngleTic(localview.rawangle + angle);
+    cmd->angleturn = angle;
+    cmd->ticangleturn = cmd->angleturn - old_angleturn;
+  }
 
   G_ConvertAnalogMotion(speed, &forward, &side);
 
   if (!walkcamera.type || menuactive) //e6y
-    G_ResetMotion();
+  {
+    mousex = mousey = 0;
+    left_analog_x = left_analog_y = 0;
+    analog_look_x = analog_look_y = 0;
+    analog_look_angle = analog_look_pitch = false;
+    UpdateLocalView();
+    G_UpdateCarry();
+  }
 
   if (forward > MAXPLMOVE)
     forward = MAXPLMOVE;
@@ -1012,21 +1278,6 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   cmd->forwardmove += fudgef((signed char)forward);
   cmd->sidemove += side;
 
-  if ((demorecording && !longtics) || shorttics)
-  {
-    // Chocolate Doom Mouse Behaviour
-    // Don't discard mouse delta even if value is too small to
-    // turn the player this tic
-    if (dsda_IntConfig(dsda_config_mouse_carrytics)) {
-      static signed short carry = 0;
-      signed short desired_angleturn = cmd->angleturn + carry;
-      cmd->angleturn = (desired_angleturn + 128) & 0xff00;
-      carry = desired_angleturn - cmd->angleturn;
-    }
-
-    cmd->angleturn = (((cmd->angleturn + 128) >> 8) << 8);
-  }
-
   upmove = 0;
   if (dsda_InputActive(dsda_input_flyup))
     upmove += flyspeed[speed];
@@ -1048,6 +1299,8 @@ void G_BuildTiccmd(ticcmd_t* cmd)
       arg = dsda_Arg(dsda_arg_first_input);
       if (arg->found) {
         dsda_TrackFeature(uf_buildzero);
+
+        localview.useangle = false;
 
         cmd->forwardmove = (signed char) arg->value.v_int_array[0];
         cmd->sidemove = (signed char) arg->value.v_int_array[1];
@@ -1229,6 +1482,7 @@ static void G_DoLoadLevel (void)
   // clear cmd building stuff
   dsda_InputFlush();
   G_ResetMotion();
+  G_ClearCarry();
   mlooky = 0;//e6y
   special_event = 0;
   dsda_ResetPauseMode();
@@ -1268,6 +1522,44 @@ static void G_DoLoadLevel (void)
   }
 }
 
+angle_t G_LocalViewPitch(angle_t pitch, fixed_t offset)
+{
+  signed int value = (signed int)pitch + offset;
+
+  CheckPitch(&value);
+
+  // Limit pitch in software mode
+  if (!V_IsOpenGLMode())
+  {
+    if (value < (signed int)raven_angle_up_limit)
+      value = (signed int)raven_angle_up_limit;
+
+    if (value > (signed int)raven_angle_down_limit)
+      value = (signed int)raven_angle_down_limit;
+  }
+
+  return (angle_t)value;
+}
+
+dboolean D_UseFastMouseInput(void)
+{
+  return dsda_IntConfig(dsda_config_mouse_fast_polling) &&
+         movement_smooth &&
+         !menuactive &&
+         gamestate == GS_LEVEL &&
+         !dsda_Paused() &&
+         !(automap_input && automap_mouse_pan && !automap_follow) && // Automap mouse panning
+         !demoplayback; // Mouse demo playback controls
+}
+
+static void G_MouseMovementResponder(const event_t *ev)
+{
+  dsda_WatchMouseEvent();
+
+  mousex += ev->data1.f;
+  mousey += ev->data2.f;
+}
+
 //
 // G_Responder
 // Get info needed to make ticcmd_ts for the players.
@@ -1275,6 +1567,13 @@ static void G_DoLoadLevel (void)
 
 dboolean G_Responder (event_t* ev)
 {
+  if (ev->type == ev_mousemotion && D_UseFastMouseInput())
+  {
+    G_MouseMovementResponder(ev);  // Process mouse movement
+    G_PrepTiccmd();
+    return true;
+  }
+
   if (
     gamestate == GS_LEVEL && (
       HU_Responder(ev) ||
@@ -1376,29 +1675,8 @@ dboolean G_Responder (event_t* ev)
       return true;    // eat key down events
 
     case ev_mousemotion:
-    {
-      double value;
-
-      dsda_WatchMouseEvent();
-
-      value = mouse_sensitivity_horiz * AccelerateMouse(ev->data1.i);
-      mousex += G_CarryDouble(carry_mousex, value);
-      if (dsda_FreeAim() || P_WalkCameraFreeAim())
-      {
-        value = mouse_sensitivity_mlook * AccelerateMouse(ev->data2.i);
-        if (dsda_IntConfig(dsda_config_movement_mouseinvert))
-          mlooky += G_CarryDouble(carry_mousey, value);
-        else
-          mlooky -= G_CarryDouble(carry_mousey, value);
-      }
-      else
-      {
-        value = mouse_sensitivity_vert * AccelerateMouse(ev->data2.i) / 8;
-        mousey += G_CarryDouble(carry_vertmouse, value);
-      }
-
+      G_MouseMovementResponder(ev);
       return true;    // eat events
-    }
 
     case ev_move_analog:
       dsda_WatchGameControllerEvent();
@@ -1410,13 +1688,15 @@ dboolean G_Responder (event_t* ev)
     case ev_look_analog:
       dsda_WatchGameControllerEvent();
 
-      mousex += AccelerateAnalog(ev->data1.f);
+      analog_look_angle = ev->data1.f != 0.0f;
+      analog_look_pitch = ev->data2.f != 0.0f;
+      analog_look_x = AccelerateAnalog(ev->data1.f);
       if (dsda_FreeAim() || P_WalkCameraFreeAim())
       {
         if (dsda_IntConfig(dsda_config_invert_analog_look))
-          mlooky += AccelerateAnalog(ev->data2.f);
+          analog_look_y = AccelerateAnalog(ev->data2.f);
         else
-          mlooky -= AccelerateAnalog(ev->data2.f);
+          analog_look_y = -AccelerateAnalog(ev->data2.f);
       }
       return true;    // eat events
 
@@ -3192,6 +3472,7 @@ void G_ReadOneTick(ticcmd_t* cmd, const byte **data_p)
 {
   unsigned char at = 0; // e6y: for tasdoom demo format
 
+  cmd->ticangleturn = 0;
   cmd->forwardmove = (signed char)(*(*data_p)++);
   cmd->sidemove = (signed char)(*(*data_p)++);
   if (!longtics)
@@ -3232,6 +3513,7 @@ void G_WriteDemoTiccmd (ticcmd_t* cmd)
   char buf[10];
   char *p = buf;
   const byte* data_p = (byte*)buf;
+  signed short ticangleturn = cmd->ticangleturn;
 
   if (compatibility_level == tasdoom_compatibility)
   {
@@ -3265,6 +3547,7 @@ void G_WriteDemoTiccmd (ticcmd_t* cmd)
   dsda_WriteTicToDemo(buf, p - buf);
 
   G_ReadOneTick(cmd, &data_p);
+  cmd->ticangleturn = ticangleturn;
 }
 
 // These functions are used to read and write game-specific options in demos
@@ -4244,19 +4527,22 @@ void P_WalkTicker()
     side -= sidemove[speed];
 
   if (dsda_IntConfig(dsda_config_vertmouse))
-    forward += mousey;
+    forward += G_CarryVert(G_CalcMouseVert(mousey));
 
   if (strafe)
-    side += mousex / 4;       /* mead  Don't want to strafe as fast as turns.*/
+    side += G_CarrySide(G_CalcMouseSide(mousex));
   else
-    angturn -= mousex; /* mead now have enough dynamic range 2-10-00 */
+    angturn += CarryAngleTic_Full(localview.rawangle);
+
+  if (analog_look_angle)
+    angturn -= analog_look_x;
 
   G_ConvertAnalogMotion(speed, &forward, &side);
 
   walkcamera.angle += ((angturn / 8) << ANGLETOFINESHIFT);
   if (dsda_FreeAim() || P_WalkCameraFreeAim())
   {
-    walkcamera.pitch += ((mlooky / 8) << ANGLETOFINESHIFT);
+    walkcamera.pitch += (((mlooky + analog_look_y) / 8) << ANGLETOFINESHIFT);
     CheckPitch((signed int *) &walkcamera.pitch);
 
     // Limit pitch in software mode
@@ -4343,6 +4629,7 @@ void P_WalkTicker()
     walkcamera.z = sec->floorheight + 41 * FRACUNIT;
   }
 
+  G_UpdateCarry();
   G_ResetMotion();
 }
 

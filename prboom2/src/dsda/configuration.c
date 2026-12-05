@@ -1265,8 +1265,8 @@ dsda_config_t dsda_config[dsda_config_count] = {
     "mouse_sensitivity_automap", dsda_config_mouse_sensitivity_automap,
     dsda_config_int, 0, INT_MAX, { 10 }, NULL, NOT_STRICT, AM_InitParams
   },
-  [dsda_config_mouse_stutter_correction] = {
-    "mouse_stutter_correction", dsda_config_mouse_stutter_correction,
+  [dsda_config_mouse_fast_polling] = {
+    "mouse_fast_polling", dsda_config_mouse_fast_polling,
     CONF_BOOL(1)
   },
   [dsda_config_mouse_doubleclick_as_use] = {
@@ -1304,6 +1304,10 @@ dsda_config_t dsda_config[dsda_config_count] = {
   [dsda_config_movement_strafe50onturns] = {
     "movement_strafe50onturns", dsda_config_movement_strafe50onturns,
     CONF_BOOL(0), NULL, STRICT_INT(0), M_ChangeSpeed
+  },
+  [dsda_config_fake_longtics] = {
+    "fake_longtics", dsda_config_fake_longtics,
+    CONF_BOOL(1)
   },
   [dsda_config_movement_shorttics] = {
     "movement_shorttics", dsda_config_movement_shorttics,

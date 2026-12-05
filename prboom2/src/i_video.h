@@ -87,6 +87,7 @@ unsigned char *I_GrabScreen (void);
  * Can call D_PostEvent.
  */
 void I_StartTic (void);
+void I_ReadMouse(void);
 
 /* I_StartFrame
  * Called by D_DoomLoop,
