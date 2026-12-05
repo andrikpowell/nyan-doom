@@ -234,17 +234,6 @@ const int nepisode_iwads = sizeof episode_iwads/sizeof*episode_iwads;
  *  short ciruit operator madness begin!
  */
 
-static dboolean D_UseFastMouseInput(void)
-{
-  return dsda_IntConfig(dsda_config_mouse_fast_polling) &&
-         movement_smooth &&
-         !menuactive &&
-         gamestate == GS_LEVEL &&
-         !dsda_Paused() &&
-         !(automap_input && automap_mouse_pan && !automap_follow) && // Automap mouse panning
-         !demoplayback; // Mouse demo playback controls
-}
-
 void D_PostEvent(event_t *ev)
 {
   dsda_InputTrackEvent(ev);
@@ -274,8 +263,6 @@ void D_PostEvent(event_t *ev)
     dsda_InputFlushTick(); // If the menu used the event, make it invisible
   else if (gamestate == GS_FINALE && F_Responder(ev))
     dsda_InputFlushTick(); // finale ate the event
-  else if (ev->type == ev_mousemotion && D_UseFastMouseInput())
-    G_MouseMovementResponder(ev);  // Process mouse movement
   else
     G_Responder(ev);
 }

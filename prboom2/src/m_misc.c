@@ -126,6 +126,7 @@ cfg_def_t cfg_defs[] =
   MIGRATED_SETTING(dsda_config_deh_change_cheats),
   MIGRATED_SETTING(dsda_config_movement_strafe50),
   MIGRATED_SETTING(dsda_config_movement_strafe50onturns),
+  MIGRATED_SETTING(dsda_config_fake_longtics),
   MIGRATED_SETTING(dsda_config_movement_shorttics),
 
   SETTING_HEADING("Sound settings"),

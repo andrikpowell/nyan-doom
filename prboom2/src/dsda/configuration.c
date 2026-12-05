@@ -1305,6 +1305,10 @@ dsda_config_t dsda_config[dsda_config_count] = {
     "movement_strafe50onturns", dsda_config_movement_strafe50onturns,
     CONF_BOOL(0), NULL, STRICT_INT(0), M_ChangeSpeed
   },
+  [dsda_config_fake_longtics] = {
+    "fake_longtics", dsda_config_fake_longtics,
+    CONF_BOOL(1)
+  },
   [dsda_config_movement_shorttics] = {
     "movement_shorttics", dsda_config_movement_shorttics,
     CONF_BOOL(0), NULL, NOT_STRICT, M_ChangeShorttics

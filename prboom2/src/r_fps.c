@@ -45,6 +45,7 @@
 #include "g_game.h"
 
 #include "dsda/aim.h"
+#include "dsda/args.h"
 #include "dsda/build.h"
 #include "dsda/configuration.h"
 #include "dsda/pause.h"
@@ -100,13 +101,19 @@ static dboolean NoInterpolateView;
 static dboolean didInterp;
 dboolean WasRenderedInTryRunTics;
 
-localview_t localview = { true, true, 0, 0, 0 };
+localview_t localview = { .useangle = true, .usepitch = true };
 
 void R_ResetLocalView(void)
 {
   localview.angle = 0;
   localview.pitch = 0;
+  localview.oldticangle = 0;
   localview.ticangle = 0;
+  localview.rawangle = 0.0;
+  localview.rawpitch = 0.0;
+  localview.oldlerpangle = 0;
+  localview.lerpangle = 0;
+  localview.angleoffset = 0;
 }
 
 dboolean R_ViewInterpolation(void) {
@@ -168,30 +175,15 @@ void R_InterpolateView(player_t *player, fixed_t frac)
       if (dsda_IntConfig(dsda_config_mouse_fast_polling))
       {
         if (localview.useangle)
-          viewangle = walkcamera.angle - ((angle_t)(short)localview.angle << FRACBITS);
+          viewangle = walkcamera.angle + localview.angle;
 
         if (localview.usepitch && P_WalkCameraFreeAim())
-          viewpitch = G_LocalViewPitch(walkcamera.pitch, (short)localview.pitch);
+          viewpitch = G_LocalViewPitch(walkcamera.pitch, localview.pitch);
       }
     }
     else
     {
-      const dboolean use_localview = (
-        // Fast mouse enabled.
-        dsda_IntConfig(dsda_config_mouse_fast_polling) &&
-        // Don't use localview if the player is spying.
-        player == &players[consoleplayer] &&
-        // Don't use localview if the player is dead.
-        player->playerstate != PST_DEAD &&
-        // Don't use localview if the player just teleported.
-        !player->mo->reactiontime &&
-        // Don't use localview if a demo is playing.
-        !demoplayback &&
-        // Don't use localview during a netgame (single-player and solo-net only).
-        (!netgame || solo_net) &&
-        // Don't use localview for walk camera.
-        !P_WalkCameraDetached()
-      );
+      const dboolean use_localview = G_UseLocalView(player) && !P_WalkCameraDetached();
 
       viewangle = player->prev_viewangle + FixedMul (frac, R_SmoothPlaying_Get(player) - player->prev_viewangle);
       viewpitch = player->prev_viewpitch + FixedMul (frac, dsda_PlayerPitch(player) - player->prev_viewpitch);
@@ -202,12 +194,17 @@ void R_InterpolateView(player_t *player, fixed_t frac)
       {
         if (localview.useangle)
         {
-          angle_t angle_no_interp = viewangle + FixedMul(FRACUNIT - frac, localview.ticangle);
-          viewangle = angle_no_interp - ((angle_t)(short)localview.angle << FRACBITS);
+          if (G_RawInputActive())
+            viewangle = (R_SmoothPlaying_Get(player) + localview.angle - localview.ticangle +
+                         localview.oldticangle + FixedMul(frac, localview.ticangle - localview.oldticangle));
+          else
+            viewangle = (player->prev_viewangle + localview.oldlerpangle +
+                         FixedMul(frac, R_SmoothPlaying_Get(player) + localview.lerpangle -
+                                        player->prev_viewangle - localview.oldlerpangle));
         }
 
         if (localview.usepitch && dsda_FreeAim())
-          viewpitch = G_LocalViewPitch(dsda_PlayerPitch(player), (short)localview.pitch);
+          viewpitch = G_LocalViewPitch(dsda_PlayerPitch(player), localview.pitch);
       }
     }
   }

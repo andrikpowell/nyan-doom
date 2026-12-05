@@ -636,15 +636,15 @@ void AccelChanging(void)
   analog_accelfactor = (double) analog_acceleration / 100.0 + 1.0;
 }
 
-int AccelerateMouse(int val)
+double AccelerateMouse(float val)
 {
   if (!mouse_accelfactor)
     return val;
 
-  if (val < 0)
+  if (val < 0.0f)
     return -AccelerateMouse(-val);
 
-  return M_DoubleToInt(pow((double) val, mouse_accelfactor));
+  return pow((double) val, mouse_accelfactor);
 }
 
 int AccelerateAnalog(float val)

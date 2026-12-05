@@ -35,6 +35,7 @@
 #include "doomdef.h"
 #include "d_event.h"
 #include "d_ticcmd.h"
+#include "d_player.h"
 #include "tables.h"
 
 //
@@ -44,8 +45,10 @@
 #define DEMOMARKER    0x80
 
 dboolean G_Responder(event_t *ev);
-void G_MouseMovementResponder(const event_t *ev);
-angle_t G_LocalViewPitch(angle_t pitch, int offset);
+dboolean D_UseFastMouseInput(void);
+dboolean G_RawInputActive(void);
+dboolean G_UseLocalView(const player_t *player);
+angle_t G_LocalViewPitch(angle_t pitch, fixed_t offset);
 dboolean G_CheckDemoStatus(void);
 void G_DeathMatchSpawnPlayer(int playernum);
 void G_InitNew(int skill, int episode, int map, dboolean prepare);

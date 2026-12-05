@@ -299,6 +299,7 @@ enum {
   dsda_config_deh_change_cheats,
   dsda_config_movement_strafe50,
   dsda_config_movement_strafe50onturns,
+  dsda_config_fake_longtics,
   dsda_config_movement_shorttics,
   dsda_config_screenshot_dir,
   dsda_config_startup_delay_ms,

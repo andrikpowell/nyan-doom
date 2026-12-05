@@ -397,6 +397,9 @@ void P_MovePlayer (player_t* player)
   mo = player->mo;
   mo->angle += cmd->angleturn << 16;
 
+  if (player == &players[consoleplayer])
+    localview.ticangle += dsda_IntToFixed(cmd->ticangleturn);
+
   if (demo_smoothturns && player == &players[displayplayer])
   {
     R_SmoothPlaying_Add(cmd->angleturn << 16);
@@ -665,6 +668,9 @@ void P_PlayerThink (player_t* player)
     player->prev_viewz = player->viewz;
     player->prev_viewangle = R_SmoothPlaying_Get(player);
     player->prev_viewpitch = dsda_PlayerPitch(player);
+
+    if (player == &players[consoleplayer])
+      localview.oldticangle = localview.ticangle;
 
     if (&players[displayplayer] == player)
     {
@@ -1482,6 +1488,9 @@ void Raven_P_MovePlayer(player_t * player)
 
     cmd = &player->cmd;
     player->mo->angle += (cmd->angleturn << 16);
+
+    if (player == &players[consoleplayer])
+      localview.ticangle += dsda_IntToFixed(cmd->ticangleturn);
 
     if (demo_smoothturns && player == &players[displayplayer])
     {

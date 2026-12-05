@@ -1651,19 +1651,16 @@ void I_ReadMouse(void)
   if (window_focused)
   {
     float mouse_x, mouse_y;
-    int x, y;
 
     SDL_PumpEvents();
     SDL_GetRelativeMouseState(&mouse_x, &mouse_y);
-    x = (int)mouse_x;
-    y = (int)mouse_y;
 
-    if (x != 0 || y != 0)
+    if (mouse_x != 0.0f || mouse_y != 0.0f)
     {
       event_t event;
       event.type = ev_mousemotion;
-      event.data1.i = x;
-      event.data2.i = -y;
+      event.data1.f = mouse_x;
+      event.data2.f = -mouse_y;
 
       D_PostEvent(&event);
 
