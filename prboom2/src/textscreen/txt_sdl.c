@@ -57,11 +57,10 @@ static int glwindow_h = 0;
 #define BLINK_PERIOD 250
 
 static SDL_Window *TXT_SDLWindow = NULL;
-static SDL_Surface *screenbuffer;
 static SDL_Palette *palette;
 static unsigned char *screendata;
 static SDL_Renderer *renderer;
-static SDL_Texture *texture_upscaled;
+static SDL_Texture *texture;
 static const char *header_title;
 
 // Current input mode.
@@ -113,10 +112,7 @@ void TXT_SetHeader(const char *title)
 void TXT_SetColor(txt_color_t color, int r, int g, int b)
 {
     SDL_Color c = {r, g, b, 0xff};
-
-    SDL_LockSurface(screenbuffer);
     SDL_SetPaletteColors(palette, &c, color, 1);
-    SDL_UnlockSurface(screenbuffer);
 }
 
 //
@@ -146,10 +142,55 @@ void TXT_PreInit(SDL_Window *preset_window, SDL_Renderer *preset_renderer, int o
     }
 }
 
+static int UseIntegerScaling(int w, int h)
+{
+    // Window aspect ratio less than txt aspect ratio?
+    if (w * screen_image_h < h * screen_image_w)
+    {
+        // Window width is the constraint.
+        const int border_w = w % screen_image_w;
+
+        if (border_w >= 0 && border_w <= w / 6)
+        {
+            // Borders are small enough, so use integer scaling.
+            return 1;
+        }
+    }
+    else
+    {
+        // Window height is the constraint.
+        const int border_h = h % screen_image_h;
+
+        if (border_h >= 0 && border_h <= h / 6)
+        {
+            // Borders are small enough, so use integer scaling.
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static void UpdateLogicalPresentation(void)
+{
+    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_LETTERBOX;
+    int w, h;
+
+    SDL_GetWindowSizeInPixels(TXT_SDLWindow, &w, &h);
+
+    if (UseIntegerScaling(w, h))
+        mode = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
+
+    // Set width and height of the logical viewport for automatic scaling.
+    SDL_SetRenderLogicalPresentation(renderer, screen_image_w, screen_image_h, mode);
+}
+
 int TXT_Init(void)
 {
-    int flags = 0;
-    const char *renderer_name;
+    SDL_WindowFlags flags = 0;
+
+    if (!SDL_Init(SDL_INIT_VIDEO))
+        return 0;
 
     if (is_opengl)
         return GL_TXT_Init();
@@ -164,62 +205,40 @@ int TXT_Init(void)
 
     if (TXT_SDLWindow == NULL)
     {
-        int w, h;
-
-        w = 3 * screen_image_w / 2;
-        h = 3 * screen_image_h / 2;
-
-        TXT_SDLWindow = SDL_CreateWindow("", w, h, flags);
+        TXT_SDLWindow = SDL_CreateWindow(NULL, screen_image_w, screen_image_h, flags);
         SDL_SetWindowMinimumSize(TXT_SDLWindow, screen_image_w, screen_image_h);
     }
 
     if (TXT_SDLWindow == NULL)
+    {
         return 0;
+    }
 
     if (renderer == NULL)
     {
         renderer = SDL_CreateRenderer(TXT_SDLWindow, NULL);
-        if (renderer != NULL)
-            SDL_SetRenderVSync(renderer, 1);
+        SDL_SetRenderVSync(renderer, 1);
     }
 
     if (renderer == NULL)
+    {
         return 0;
+    }
 
-    // Instead, we draw everything into an intermediate 8-bit surface
-    // the same dimensions as the screen. SDL then takes care of all the
-    // 8->32 bit (or whatever depth) color conversions for us.
-    screenbuffer = SDL_CreateSurface(TXT_SCREEN_W * font->w,
-                                     screen_image_h,
-                                     SDL_PIXELFORMAT_INDEX8);
+    UpdateLogicalPresentation();
+
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_INDEX8,
+                                SDL_TEXTUREACCESS_STREAMING, screen_image_w,
+                                screen_image_h);
+
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
 
     palette = SDL_CreatePalette(256);
-    SDL_SetSurfacePalette(screenbuffer, palette);
-
-    // Set width and height of the logical viewport for automatic scaling.
-    SDL_SetRenderLogicalPresentation(renderer, screenbuffer->w, screenbuffer->h, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-
-    SDL_LockSurface(screenbuffer);
     SDL_SetPaletteColors(palette, ega_colors, 0, 16);
-    SDL_UnlockSurface(screenbuffer);
+    SDL_SetTexturePalette(texture, palette);
 
     screendata = malloc(TXT_SCREEN_W * TXT_SCREEN_H * 2);
     memset(screendata, 0, TXT_SCREEN_W * TXT_SCREEN_H * 2);
-
-    renderer_name = SDL_GetRendererName(renderer);
-
-    if (renderer_name == NULL || strcmp(renderer_name, SDL_SOFTWARE_RENDERER) != 0)
-    {
-      // Set the scaling quality for rendering the upscaled texture to "linear",
-      // which looks much softer and smoother than "nearest" but does a better
-      // job at downscaling from the upscaled texture to screen.
-
-      texture_upscaled = SDL_CreateTexture(renderer,
-                           SDL_PIXELFORMAT_ARGB8888,
-                           SDL_TEXTUREACCESS_TARGET,
-                           2 * screenbuffer->w, 2 * screenbuffer->h);
-      SDL_SetTextureScaleMode(texture_upscaled, SDL_SCALEMODE_LINEAR);
-    }
 
     return 1;
 }
@@ -238,19 +257,14 @@ void TXT_Shutdown(void)
         gl_texture_data = NULL;
     }
 
-    if (texture_upscaled != NULL)
-    {
-        SDL_DestroyTexture(texture_upscaled);
-        texture_upscaled = NULL;
-    }
-
     free(screendata);
     screendata = NULL;
-    SDL_DestroySurface(screenbuffer);
+    SDL_DestroyTexture(texture);
     SDL_DestroyPalette(palette);
-    screenbuffer = NULL;
+    texture = NULL;
     palette = NULL;
     header_title = NULL;
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
 unsigned char *TXT_GetScreenData(void)
@@ -258,17 +272,15 @@ unsigned char *TXT_GetScreenData(void)
     return screendata;
 }
 
-static void DrawHeader(void)
+static void DrawHeader(unsigned char *pixels, int pitch)
 {
     int length, start_x;
     int x, y;
-    unsigned char *pixels;
 
     if (!HeaderHeight())
         return;
 
-    pixels = screenbuffer->pixels;
-    memset(pixels, TXT_COLOR_HEADER_BACKGROUND, HeaderHeight() * screenbuffer->pitch);
+    memset(pixels, TXT_COLOR_HEADER_BACKGROUND, HeaderHeight() * pitch);
     length = (int)strlen(header_title);
     if (length > TXT_SCREEN_W)
         length = TXT_SCREEN_W;
@@ -281,7 +293,7 @@ static void DrawHeader(void)
         for (y = 0; y < (int)font->h; ++y)
         {
             int column;
-            unsigned char *destination = pixels + (HeaderHeight() - font->h) / 2 * screenbuffer->pitch + y * screenbuffer->pitch + (start_x + x) * font->w;
+            unsigned char *destination = pixels + (HeaderHeight() - font->h) / 2 * pitch + y * pitch + (start_x + x) * font->w;
 
             for (column = 0; column < (int)font->w; ++column)
                 destination[column] = glyph[y] & (1 << column) ? TXT_COLOR_HEADER_FOREGROUND : TXT_COLOR_HEADER_BACKGROUND;
@@ -289,7 +301,7 @@ static void DrawHeader(void)
     }
 }
 
-static inline void UpdateCharacter(int x, int y)
+static inline void UpdateCharacter(unsigned char *pixels, int pitch, int x, int y)
 {
     unsigned char character;
     const uint8_t *p;
@@ -320,9 +332,7 @@ static inline void UpdateCharacter(int x, int y)
     p = &font->data[(character * font->w * font->h) / 8];
     bit = 0;
 
-    s = ((unsigned char *) screenbuffer->pixels)
-      + ((y * font->h + HeaderHeight()) * screenbuffer->pitch)
-      + (x * font->w);
+    s = pixels + (y * font->h + HeaderHeight()) * pitch + (x * font->w);
 
     for (y1=0; y1<font->h; ++y1)
     {
@@ -347,7 +357,7 @@ static inline void UpdateCharacter(int x, int y)
             }
         }
 
-        s += screenbuffer->pitch;
+        s += pitch;
     }
 }
 
@@ -367,77 +377,33 @@ static int LimitToRange(int val, int min, int max)
     }
 }
 
-static void GetDestRect(SDL_Rect *rect)
-{
-    // Set x and y to 0 due to SDL auto-centering.
-    rect->x = 0;
-    rect->y = 0;
-    rect->w = screenbuffer->w;
-    rect->h = screenbuffer->h;
-}
-
 void TXT_UpdateScreenArea(int x, int y, int w, int h)
 {
-    SDL_Texture *screentx;
-    SDL_ScaleMode screenscale;
-    int x1, y1;
-    int x_end;
-    int y_end;
+    void *pixels;
+    int pitch;
+    SDL_LockTexture(texture, NULL, &pixels, &pitch);
 
-    SDL_LockSurface(screenbuffer);
+    int x_end = LimitToRange(x + w, 0, TXT_SCREEN_W);
+    int y_end = LimitToRange(y + h, 0, TXT_SCREEN_H);
 
-    DrawHeader();
+    DrawHeader(pixels, pitch);
 
-    x_end = LimitToRange(x + w, 0, TXT_SCREEN_W);
-    y_end = LimitToRange(y + h, 0, TXT_SCREEN_H);
     x = LimitToRange(x, 0, TXT_SCREEN_W);
     y = LimitToRange(y, 0, TXT_SCREEN_H);
 
-    for (y1=y; y1<y_end; ++y1)
+    for (int y1 = y; y1 < y_end; ++y1)
     {
-        for (x1=x; x1<x_end; ++x1)
+        for (int x1 = x; x1 < x_end; ++x1)
         {
-            UpdateCharacter(x1, y1);
+            UpdateCharacter(pixels, pitch, x1, y1);
         }
     }
 
-    SDL_UnlockSurface(screenbuffer);
-
-    screenscale = texture_upscaled ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR;
-
-    // TODO: This is currently creating a new texture every time we render
-    // the screen; find a more efficient way to do it.
-    screentx = SDL_CreateTextureFromSurface(renderer, screenbuffer);
-
-    if (screentx == NULL)
-    {
-        lprintf(LO_ERROR, "Failed to create text screen texture: %s\n", SDL_GetError());
-        return;
-    }
+    SDL_UnlockTexture(texture);
 
     SDL_RenderClear(renderer);
-    SDL_SetTextureScaleMode(screentx, screenscale);
-
-    if (texture_upscaled)
-    {
-      // Render this intermediate texture into the upscaled texture
-      // using "nearest" integer scaling.
-
-      SDL_SetRenderTarget(renderer, texture_upscaled);
-      SDL_RenderTexture(renderer, screentx, NULL, NULL);
-
-      // Finally, render this upscaled texture to screen using linear scaling.
-
-      SDL_SetRenderTarget(renderer, NULL);
-      SDL_RenderTexture(renderer, texture_upscaled, NULL, NULL);
-    }
-    else
-    {
-      SDL_RenderTexture(renderer, screentx, NULL, NULL);
-    }
-
+    SDL_RenderTexture(renderer, texture, NULL, NULL);
     SDL_RenderPresent(renderer);
-    SDL_DestroyTexture(screentx);
 }
 
 void TXT_UpdateScreen(void)
@@ -457,8 +423,8 @@ void TXT_UpdateScreen(void)
 
 static void GL_TXT_SetupOrtho(int w, int h)
 {
-    const int logical_width = SCREEN_COLS * FONT_CHAR_W;
-    const int logical_height = SCREEN_ROWS * FONT_CHAR_H + HeaderHeight();
+    const int logical_width = screen_image_w;
+    const int logical_height = screen_image_h;
     float scale, scale_x, scale_y;
     float scaled_width, scaled_height;
     float offset_x, offset_y;
@@ -466,6 +432,9 @@ static void GL_TXT_SetupOrtho(int w, int h)
     scale_x = (float)w / logical_width;
     scale_y = (float)h / logical_height;
     scale = (scale_x < scale_y) ? scale_x : scale_y;
+
+    if (UseIntegerScaling(w, h))
+        scale = (float)(int)scale;
 
     // Calculate the scaled width and height
     scaled_width = logical_width * scale;
@@ -494,18 +463,11 @@ int GL_TXT_Init(void)
     screen_image_w = TXT_SCREEN_W * font->w;
     screen_image_h = TXT_SCREEN_H * font->h + HeaderHeight();
 
-    screenbuffer = SDL_CreateSurface(screen_image_w, screen_image_h, SDL_PIXELFORMAT_INDEX8);
-    if (!screenbuffer)
-    {
-        lprintf(LO_ERROR, "Failed to create software screenbuffer!\n");
-        return 0;
-    }
-
-    SDL_LockSurface(screenbuffer);
     palette = SDL_CreatePalette(256);
-    SDL_SetSurfacePalette(screenbuffer, palette);
+    if (!palette)
+        return 0;
+
     SDL_SetPaletteColors(palette, ega_colors, 0, 16);
-    SDL_UnlockSurface(screenbuffer);
 
     screendata = malloc(TXT_SCREEN_W * TXT_SCREEN_H * 2);
     memset(screendata, 0, TXT_SCREEN_W * TXT_SCREEN_H * 2);
@@ -545,8 +507,6 @@ void GL_TXT_UpdateScreen(void)
 
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
-
-    SDL_LockSurface(screenbuffer);
 
     tex_w = TXT_SCREEN_W * FONT_CHAR_W;
     tex_h = TXT_SCREEN_H * FONT_CHAR_H + HeaderHeight();
@@ -607,8 +567,8 @@ void GL_TXT_UpdateScreen(void)
                 }
             }
 
-            fg_col = ega_colors[fg];
-            bg_col = ega_colors[bg];
+            fg_col = palette->colors[fg];
+            bg_col = palette->colors[bg];
 
             // Draw character pixels into screen_rgba
             for (int cy = 0; cy < (int)FONT_CHAR_H; cy++)
@@ -627,8 +587,6 @@ void GL_TXT_UpdateScreen(void)
             }
         }
     }
-
-    SDL_UnlockSurface(screenbuffer);
 
     // Draw 2x texture
     if (gl_texture == 0)
@@ -882,7 +840,12 @@ signed int TXT_GetChar(void)
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 if (is_opengl)
                 {
-                    GL_TXT_SetupOrtho(ev.window.data1, ev.window.data2);
+                    SDL_GetWindowSizeInPixels(TXT_SDLWindow, &glwindow_w, &glwindow_h);
+                    GL_TXT_SetupOrtho(glwindow_w, glwindow_h);
+                }
+                else
+                {
+                    UpdateLogicalPresentation();
                 }
                 break;
 
@@ -922,87 +885,4 @@ signed int TXT_GetChar(void)
     }
 
     return -1;
-}
-
-// Searches the desktop screen buffer to determine whether there are any
-// blinking characters.
-
-int TXT_ScreenHasBlinkingChars(void)
-{
-    int x, y;
-    unsigned char *p;
-
-    // Check all characters in screen buffer
-
-    for (y=0; y<TXT_SCREEN_H; ++y)
-    {
-        for (x=0; x<TXT_SCREEN_W; ++x) 
-        {
-            p = &screendata[(y * TXT_SCREEN_W + x) * 2];
-
-            if (p[1] & 0x80)
-            {
-                // This character is blinking
-
-                return 1;
-            }
-        }
-    }
-
-    // None found
-
-    return 0;
-}
-
-// Sleeps until an event is received, the screen needs to be redrawn, 
-// or until timeout expires (if timeout != 0)
-
-void TXT_Sleep(int timeout)
-{
-    Uint64 start_time;
-
-    if (TXT_ScreenHasBlinkingChars())
-    {
-        int time_to_next_blink;
-
-        time_to_next_blink = BLINK_PERIOD - (SDL_GetTicks() % BLINK_PERIOD);
-
-        // There are blinking characters on the screen, so we 
-        // must time out after a while
-       
-        if (timeout == 0 || timeout > time_to_next_blink)
-        {
-            // Add one so it is always positive
-
-            timeout = time_to_next_blink + 1;
-        }
-    }
-
-    if (timeout == 0)
-    {
-        // We can just wait forever until an event occurs
-
-        SDL_WaitEvent(NULL);
-    }
-    else
-    {
-        // Sit in a busy loop until the timeout expires or we have to
-        // redraw the blinking screen
-
-        start_time = SDL_GetTicks();
-
-        while (SDL_GetTicks() < start_time + timeout)
-        {
-            if (SDL_PollEvent(NULL) != 0)
-            {
-                // Received an event, so stop waiting
-
-                break;
-            }
-
-            // Don't hog the CPU
-
-            SDL_Delay(1);
-        }
-    }
 }
