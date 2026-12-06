@@ -935,14 +935,24 @@ void R_SetFuzzPosScaled(int scaledfp)
   scaledfuzzpos = scaledfp;
 }
 
-int R_GetFuzzPos()
+void R_UpdateFuzz(void)
 {
-  return fuzzpos;
-}
+  // Framerate-independent fuzz progression
+  static int fuzzgametic = 0;
+  static int savedfuzzpos = 0;
+  static int savedfuzzpos_scaled = 0;
 
-int R_GetFuzzPosScaled()
-{
-  return scaledfuzzpos;
+  if (fuzzgametic != gametic)
+  {
+    fuzzgametic = gametic;
+    savedfuzzpos = fuzzpos;
+    savedfuzzpos_scaled = scaledfuzzpos;
+  }
+  else
+  {
+    R_SetFuzzPos(savedfuzzpos);
+    R_SetFuzzPosScaled(savedfuzzpos_scaled);
+  }
 }
 
 void R_ResetFuzzCol(int height)

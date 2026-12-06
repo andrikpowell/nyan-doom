@@ -1319,11 +1319,6 @@ static void R_ApplyChasecam(player_t *player)
 
 static void R_InitDrawScene(void)
 {
-  // Framerate-independent fuzz progression
-  static int fuzzgametic = 0;
-  static int savedfuzzpos = 0;
-  static int savedfuzzpos_scaled = 0;
-
   if (V_IsOpenGLMode())
   {
     // proff 11/99: clear buffers
@@ -1343,17 +1338,7 @@ static void R_InitDrawScene(void)
     }
 
     // Only progress software fuzz offset if the gametic has progressed
-    if (fuzzgametic != gametic)
-    {
-      fuzzgametic = gametic;
-      savedfuzzpos = R_GetFuzzPos();
-      savedfuzzpos_scaled = R_GetFuzzPosScaled();
-    }
-    else
-    {
-      R_SetFuzzPos(savedfuzzpos);
-      R_SetFuzzPosScaled(savedfuzzpos_scaled);
-    }
+    R_UpdateFuzz();
   }
 }
 

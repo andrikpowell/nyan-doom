@@ -157,10 +157,7 @@ void R_FillBackColor (void);
 void R_DrawViewBorder(void);
 
 // Save and restore fuzz offsets when rendering multiple frames per tic.
-void R_SetFuzzPos(int fuzzpos);
-void R_SetFuzzPosScaled(int fuzzpos);
-int R_GetFuzzPos();
-int R_GetFuzzPosScaled();
+void R_UpdateFuzz(void);
 
 // height is the height of the last column, in pixels
 void R_ResetFuzzCol(int height);
