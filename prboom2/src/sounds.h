@@ -42,6 +42,7 @@ typedef enum {
   sfx_class_important,
   sfx_class_secret,
   sfx_class_idnut,
+  sfx_class_menu_overlap,
 } sfx_class_t;
 
 typedef struct {

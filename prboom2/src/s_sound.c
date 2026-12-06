@@ -401,6 +401,8 @@ void S_StartSoundAtVolume(void *origin_p, int sfx_id, int volume, dboolean impor
     params.sfx_class = sfx_class_secret;
   else if (sfx_id == g_sfx_idnut)
     params.sfx_class = sfx_class_idnut;
+  else if (sfx_id == g_sfx_mnusel)
+    params.sfx_class = sfx_class_menu_overlap;
   else if (important || sfx_id & PICKUP_SOUND || sfx_id == sfx_oof ||
       (compatibility_level >= prboom_2_compatibility && sfx_id == sfx_noway))
     params.sfx_class = sfx_class_important;
@@ -1150,6 +1152,12 @@ static void S_LimitChannelsPerSfx(void *origin, sfxinfo_t *sfxinfo,
   }
 }
 
+static dboolean S_MenuSoundOverlap(int cnum, sfx_params_t *params)
+{
+  return channels[cnum].sfx_class == sfx_class_menu_overlap ||
+         params->sfx_class == sfx_class_menu_overlap;
+}
+
 static int S_getChannel(void *origin, sfxinfo_t *sfxinfo, sfx_params_t *params)
 {
   // channel number to use
@@ -1162,9 +1170,11 @@ static int S_getChannel(void *origin, sfxinfo_t *sfxinfo, sfx_params_t *params)
 
   // Only allow one sound per origin
   // Preserve the secret revealed sound, unless a new one is called
+  // Menu overlap sounds don't cut other sounds off
   for (cnum = 0; cnum < numChannels; cnum++)
     if (channels[cnum].active && channels[cnum].origin == origin &&
-        (comp[comp_sound] || channels[cnum].sfx_class == params->sfx_class) &&
+        ((comp[comp_sound] && !S_MenuSoundOverlap(cnum, params)) ||
+         channels[cnum].sfx_class == params->sfx_class) &&
         (channels[cnum].sfx_class != sfx_class_secret || params->sfx_class == sfx_class_secret) &&
         (channels[cnum].sfx_class != sfx_class_idnut || params->sfx_class == sfx_class_idnut))
     {
