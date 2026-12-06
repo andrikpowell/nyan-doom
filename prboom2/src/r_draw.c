@@ -127,113 +127,179 @@ int min_fuzzcellsize;
 int scaled_fuzzcellsize;
 int fuzz_cutoff = false;
 
-// Scaled software fuzz algorithm
-static void R_DrawFuzzColumn(draw_column_vars_t *dcvars, int cellsize, int *fuzzpos)
+static int active_fuzzmode;
+
+void R_SetFuzzColumnMode(void)
 {
-  const dboolean blocky_fuzz      = dsda_IntConfig(dsda_config_fuzzmode) == 0 || dsda_StrictMode();
-  const dboolean refraction_fuzz  = dsda_IntConfig(dsda_config_fuzzmode) == 1 && !dsda_StrictMode();
-  const dboolean shadow_fuzz      = dsda_IntConfig(dsda_config_fuzzmode) == 2 && !dsda_StrictMode();
+  active_fuzzmode = dsda_StrictMode() ? 0 : dsda_IntConfig(dsda_config_fuzzmode);
+}
+
+static void R_FillFuzzBlock(byte *dest, byte fuzz, int width, int columns)
+{
+  while (width--)
+  {
+    memset(dest, fuzz, columns);
+    dest += drawvars.pitch;
+  }
+}
+
+// Scaled software fuzz algorithm
+static void R_DrawFuzzColumnBlocky(draw_column_vars_t *dcvars, int cellsize, int *fuzzpos)
+{
+  int count = dcvars->yh - dcvars->yl + 1;
+  const int fuzz_end = dcvars->x + 1;
+  int fuzz_fill;
+  int lines;
+  byte *dest;
+
+  if (count <= 0)
+    return;
+
+  // Partly fill fuzz block to right edge
+  if (fuzz_end % cellsize)
+  {
+    if (fuzz_end != SCREENWIDTH)
+      return;
+
+    fuzz_fill = fuzz_end % cellsize;
+  }
+  // Fuzz fill normally
+  else
+  {
+    fuzz_fill = cellsize;
+  }
+
+  dest = drawvars.topleft + dcvars->yl + (fuzz_end - fuzz_fill) * drawvars.pitch;
+  lines = cellsize - (dcvars->yl % cellsize);
+
+  do
+  {
+    int mask;
+    const byte fuzz = fullcolormap[6 * 256 + dest[fuzzoffset[*fuzzpos]]];
+
+    count -= lines;
+
+    // if (count < 0)
+    // {
+    //    lines += count;
+    //    count = 0;
+    // }
+    mask = count >> (8 * sizeof(mask) - 1);
+    lines += count & mask;
+    count &= ~mask;
+
+    lines = MAX(1, lines);
+    R_FillFuzzBlock(dest, fuzz, fuzz_fill, lines);
+    dest += lines;
+
+    ++*fuzzpos;
+
+    // Clamp table lookup index.
+    *fuzzpos &= (*fuzzpos - FUZZTABLE) >> (8 * sizeof(*fuzzpos) - 1);
+
+    lines = cellsize;
+  } while (count);
+
+  // [crispy] if the line at the bottom had to be cut off,
+  // draw one extra line using only pixels of that line and the one above
+  if (fuzz_cutoff)
+    R_FillFuzzBlock(dest, fullcolormap[6 * 256 + dest[-1]], fuzz_fill, 1);
+}
+
+static void R_DrawFuzzColumnRefraction(draw_column_vars_t *dcvars, int cellsize, int *fuzzpos)
+{
+  int count = dcvars->yh - dcvars->yl + 1;
+  const int fuzz_end = dcvars->x + 1;
+  int fuzz_fill;
+  int lines;
+  int dark = FUZZDARK;
+  int offset = 0;
+  byte *dest;
+
+  if (count <= 0)
+    return;
+
+  // Partly fill fuzz block to right edge
+  if (fuzz_end % cellsize)
+  {
+    if (fuzz_end != SCREENWIDTH)
+      return;
+
+    fuzz_fill = fuzz_end % cellsize;
+  }
+  // Fuzz fill normally
+  else
+  {
+    fuzz_fill = cellsize;
+  }
+
+  dest = drawvars.topleft + dcvars->yl + (fuzz_end - fuzz_fill) * drawvars.pitch;
+  lines = cellsize - (dcvars->yl % cellsize);
+
+  do
+  {
+    int mask;
+    const byte fuzz = fullcolormap[dark + dest[offset]];
+
+    count -= lines;
+
+    // if (count < 0)
+    // {
+    //    lines += count;
+    //    count = 0;
+    // }
+    mask = count >> (8 * sizeof(mask) - 1);
+    lines += count & mask;
+    count &= ~mask;
+
+    lines = MAX(1, lines);
+    R_FillFuzzBlock(dest, fuzz, fuzz_fill, lines);
+    dest += lines;
+
+    ++*fuzzpos;
+
+    // Clamp table lookup index.
+    *fuzzpos &= (*fuzzpos - FUZZTABLE) >> (8 * sizeof(*fuzzpos) - 1);
+
+    dark = fuzzdark[*fuzzpos];
+    offset = fuzzoffset[*fuzzpos];
+    lines = cellsize;
+  } while (count);
+
+  // [crispy] if the line at the bottom had to be cut off,
+  // draw one extra line using only pixels of that line and the one above
+  if (fuzz_cutoff)
+  {
+    const byte fuzz = fullcolormap[dark + dest[-1]];
+    R_FillFuzzBlock(dest, fuzz, fuzz_fill, 1);
+  }
+}
+
+static void R_DrawFuzzColumnShadow(draw_column_vars_t *dcvars)
+{
   int count = dcvars->yh - dcvars->yl + 1;
   byte *dest;
 
   if (count <= 0)
-  {
     return;
-  }
 
-  if (shadow_fuzz)
+  dest = drawvars.topleft + dcvars->yl + dcvars->x * drawvars.pitch;
+
+  while (count--)
   {
-    dest = drawvars.topleft + dcvars->yl + dcvars->x * drawvars.pitch;
-
-    while (count--)
-    {
-      *dest = fullcolormap[8 * 256 + *dest];
-      dest++;
-    }
-    return;
+    *dest = fullcolormap[8 * 256 + *dest];
+    dest++;
   }
+}
 
-  if (blocky_fuzz || refraction_fuzz)
-  {
-    const int fuzz_end = dcvars->x + 1;
-    int fuzz_fill;
-    int lines;
-    int dark = FUZZDARK;
-    int offset = 0;
-
-    // Partly fill fuzz block to right edge
-    if (fuzz_end % cellsize)
-    {
-      if (fuzz_end != SCREENWIDTH)
-        return;
-
-      fuzz_fill = fuzz_end % cellsize;
-    }
-    // Fuzz fill normally
-    else
-    {
-      fuzz_fill = cellsize;
-    }
-
-    dest = drawvars.topleft + dcvars->yl + (fuzz_end - fuzz_fill) * drawvars.pitch;
-    lines = cellsize - (dcvars->yl % cellsize);
-
-    do
-    {
-      int mask;
-      const byte fuzz = refraction_fuzz ?
-        fullcolormap[dark + dest[offset]] :
-        fullcolormap[6 * 256 + dest[fuzzoffset[*fuzzpos]]];
-
-      count -= lines;
-
-      // if (count < 0)
-      // {
-      //    lines += count;
-      //    count = 0;
-      // }
-      mask = count >> (8 * sizeof(mask) - 1);
-      lines += count & mask;
-      count &= ~mask;
-
-      do
-      {
-        int i;
-        byte *rowdest = dest;
-
-        for (i = 0; i < fuzz_fill; ++i)
-          rowdest[i * drawvars.pitch] = fuzz;
-
-        ++dest;
-      } while (--lines);
-
-      ++*fuzzpos;
-
-      // Clamp table lookup index.
-      *fuzzpos &= (*fuzzpos - FUZZTABLE) >> (8 * sizeof(*fuzzpos) - 1);
-
-      if (refraction_fuzz)
-      {
-        dark = fuzzdark[*fuzzpos];
-        offset = fuzzoffset[*fuzzpos];
-      }
-
-      lines = cellsize;
-    } while (count);
-
-    // [crispy] if the line at the bottom had to be cut off,
-    // draw one extra line using only pixels of that line and the one above
-    if (fuzz_cutoff)
-    {
-      int i;
-      const byte fuzz = refraction_fuzz ?
-        fullcolormap[dark + dest[-1]] :
-        fullcolormap[6 * 256 + dest[-1]];
-
-      for (i = 0; i < fuzz_fill; ++i)
-        dest[i * drawvars.pitch] = fuzz;
-    }
-  }
+static void R_DrawFuzzColumn(draw_column_vars_t *dcvars, int cellsize, int *fuzzpos)
+{
+  if (active_fuzzmode == 1)
+    R_DrawFuzzColumnRefraction(dcvars, cellsize, fuzzpos);
+  else if (active_fuzzmode == 2)
+    R_DrawFuzzColumnShadow(dcvars);
+  else
+    R_DrawFuzzColumnBlocky(dcvars, cellsize, fuzzpos);
 }
 
 // render pipelines

@@ -610,6 +610,7 @@ static void R_DrawVisSprite(vissprite_t *vis)
 
   if (!dcvars.colormap)   // NULL colormap = shadow draw
   {
+    R_SetFuzzColumnMode();
     if (vis->mobjflags & MF_PLAYERSPRITE) // Don't scale fuzz for player weapon sprites
     {
       R_ResetFuzzCol(colheight); // Reset fuzz column for new sprite

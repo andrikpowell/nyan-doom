@@ -156,6 +156,9 @@ void R_FillBackColor (void);
 // If the view size is not full screen, draws a border around it.
 void R_DrawViewBorder(void);
 
+// Set fuzz mode
+void R_SetFuzzColumnMode(void);
+
 // Save and restore fuzz offsets when rendering multiple frames per tic.
 void R_UpdateFuzz(void);
 

@@ -903,6 +903,7 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
     drawvars.pitch = screens[scrn].pitch;
 
     if (fuzz) {
+      R_SetFuzzColumnMode();
       colfunc = R_GetDrawColumnFunc(RDC_PIPELINE_FUZZ, RDRAW_FILTER_NONE);
       dcvars.colormap = NULL;
     }
