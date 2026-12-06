@@ -1265,8 +1265,8 @@ dsda_config_t dsda_config[dsda_config_count] = {
     "mouse_sensitivity_automap", dsda_config_mouse_sensitivity_automap,
     dsda_config_int, 0, INT_MAX, { 10 }, NULL, NOT_STRICT, AM_InitParams
   },
-  [dsda_config_mouse_fast_polling] = {
-    "mouse_fast_polling", dsda_config_mouse_fast_polling,
+  [dsda_config_mouse_raw_input] = {
+    "mouse_raw_input", dsda_config_mouse_raw_input,
     CONF_BOOL(1)
   },
   [dsda_config_mouse_doubleclick_as_use] = {

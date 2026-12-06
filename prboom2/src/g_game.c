@@ -386,7 +386,7 @@ static void (*UpdateLocalView)(void);
 
 dboolean G_RawInputActive(void)
 {
-    return movement_smooth && dsda_IntConfig(dsda_config_mouse_fast_polling)
+    return movement_smooth && dsda_IntConfig(dsda_config_mouse_raw_input)
            && (!netgame || solo_net);// || RB_RawCameraAllowed());
 }
 
@@ -1529,7 +1529,7 @@ angle_t G_LocalViewPitch(angle_t pitch, fixed_t offset)
 
 dboolean D_UseFastMouseInput(void)
 {
-  return dsda_IntConfig(dsda_config_mouse_fast_polling) &&
+  return dsda_IntConfig(dsda_config_mouse_raw_input) &&
          movement_smooth &&
          !menuactive &&
          gamestate == GS_LEVEL &&

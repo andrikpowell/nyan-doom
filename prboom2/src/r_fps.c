@@ -172,7 +172,7 @@ void R_InterpolateView(player_t *player, fixed_t frac)
       viewangle = walkcamera.PrevAngle + FixedMul (frac, walkcamera.angle - walkcamera.PrevAngle);
       viewpitch = walkcamera.PrevPitch + FixedMul (frac, walkcamera.pitch - walkcamera.PrevPitch);
 
-      if (dsda_IntConfig(dsda_config_mouse_fast_polling))
+      if (dsda_IntConfig(dsda_config_mouse_raw_input))
       {
         if (localview.useangle)
           viewangle = walkcamera.angle + localview.angle;

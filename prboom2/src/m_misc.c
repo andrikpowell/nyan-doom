@@ -231,7 +231,7 @@ cfg_def_t cfg_defs[] =
   MIGRATED_SETTING(dsda_config_mouse_acceleration),
   MIGRATED_SETTING(dsda_config_mouse_sensitivity_mlook),
   MIGRATED_SETTING(dsda_config_mouse_sensitivity_automap),
-  MIGRATED_SETTING(dsda_config_mouse_fast_polling),
+  MIGRATED_SETTING(dsda_config_mouse_raw_input),
   MIGRATED_SETTING(dsda_config_mouse_doubleclick_as_use),
   MIGRATED_SETTING(dsda_config_mouse_carrytics),
   MIGRATED_SETTING(dsda_config_vertmouse),
