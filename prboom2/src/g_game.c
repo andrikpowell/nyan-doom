@@ -158,6 +158,7 @@ dboolean hu_target_health_reset;
 
 static const byte *demobuffer;   /* cph - only used for playback */
 static int demolength; // check for overrun (missing DEMOMARKER)
+static dboolean invalid_demo;
 
 gameaction_t    gameaction;
 gamestate_t     gamestate;
@@ -3980,6 +3981,12 @@ const byte* G_ReadDemoHeaderEx(const byte *demo_p, size_t size, unsigned int par
   // defunct extended header or unknown (e.g., eternity)
   if (demover == 255)
   {
+    // Skip KEX demo format
+    if (size >= 6 && memcmp(demo_p, "OSRS2", 5) == 0)
+    {
+      return NULL;
+    }
+
     demo_p = dsda_StripDemoVersion255(demo_p, header_p, size);
 
     if (!demo_p)
@@ -4309,6 +4316,16 @@ void G_StartDemoPlayback(const byte *buffer, int length, int behaviour)
 
   dsda_InitDemoPlayback();
   demo_p = G_ReadDemoHeaderEx(demobuffer, demolength, RDH_SAFE);
+  invalid_demo = false;
+
+  // Invalid demo?
+  if (!demo_p)
+  {
+    invalid_demo = true;
+    dsda_ClearPlaybackStream();
+    return;
+  }
+
   dsda_AttachPlaybackStream(demo_p, demolength, behaviour);
 
   dsda_InitAutoKeyFrames();
@@ -4361,6 +4378,14 @@ void G_DoPlayDemo(void)
     const char* lrtext = (limitremoving_arg || limitremoving_lmp ? "  Limit-Removing: Enabled\n" : "");
 
     G_StartDemoPlayback(demobuffer, demolength, PLAYBACK_NORMAL);
+
+    if (invalid_demo)
+    {
+      lprintf(LO_WARN, "Skipping unsupported demo: %s\n", defdemoname);
+      gameaction = ga_nothing;
+      D_AdvanceDemo();
+      return;
+    }
 
     if (dsda_Flag(dsda_arg_track_playback))
       dsda_ResetSplits();
@@ -4714,6 +4739,9 @@ void G_ContinueDemo(const char *playback_name)
   if (LoadDemo(playback_name, &demobuffer, &demolength))
   {
     G_StartDemoPlayback(demobuffer, demolength, PLAYBACK_JOIN_ON_END);
+
+    if (invalid_demo)
+      return;
 
     dsda_InitDemoRecording();
     G_BeginRecording();
