@@ -42,13 +42,16 @@
 #include "i_system.h"
 #include "i_capture.h"
 #include "e6y.h"
+#include "g_game.h"
 
 #include "dsda/aim.h"
+#include "dsda/args.h"
 #include "dsda/build.h"
 #include "dsda/configuration.h"
 #include "dsda/pause.h"
 #include "dsda/scroll.h"
 #include "dsda/settings.h"
+#include "dsda/excmd.h"
 
 #include "hexen/a_action.h"
 #include "hexen/po_man.h"
@@ -97,6 +100,21 @@ static interpolation_t *curipos;
 static dboolean NoInterpolateView;
 static dboolean didInterp;
 dboolean WasRenderedInTryRunTics;
+
+localview_t localview = { .useangle = true, .usepitch = true };
+
+void R_ResetLocalView(void)
+{
+  localview.angle = 0;
+  localview.pitch = 0;
+  localview.oldticangle = 0;
+  localview.ticangle = 0;
+  localview.rawangle = 0.0;
+  localview.rawpitch = 0.0;
+  localview.oldlerpangle = 0;
+  localview.lerpangle = 0;
+  localview.angleoffset = 0;
+}
 
 dboolean R_ViewInterpolation(void) {
   return !dsda_Paused() && movement_smooth;
@@ -153,11 +171,41 @@ void R_InterpolateView(player_t *player, fixed_t frac)
     {
       viewangle = walkcamera.PrevAngle + FixedMul (frac, walkcamera.angle - walkcamera.PrevAngle);
       viewpitch = walkcamera.PrevPitch + FixedMul (frac, walkcamera.pitch - walkcamera.PrevPitch);
+
+      if (dsda_IntConfig(dsda_config_mouse_raw_input))
+      {
+        if (localview.useangle)
+          viewangle = walkcamera.angle + localview.angle;
+
+        if (localview.usepitch && P_WalkCameraFreeAim())
+          viewpitch = G_LocalViewPitch(walkcamera.pitch, localview.pitch);
+      }
     }
     else
     {
+      const dboolean use_localview = G_UseLocalView(player) && !P_WalkCameraDetached();
+
       viewangle = player->prev_viewangle + FixedMul (frac, R_SmoothPlaying_Get(player) - player->prev_viewangle);
       viewpitch = player->prev_viewpitch + FixedMul (frac, dsda_PlayerPitch(player) - player->prev_viewpitch);
+
+      // Use localview unless the player or game is in an invalid state or if
+      // mouse input was interrupted, in which case fall back to interpolation.
+      if (use_localview)
+      {
+        if (localview.useangle)
+        {
+          if (G_RawInputActive())
+            viewangle = (R_SmoothPlaying_Get(player) + localview.angle - localview.ticangle +
+                         localview.oldticangle + FixedMul(frac, localview.ticangle - localview.oldticangle));
+          else
+            viewangle = (player->prev_viewangle + localview.oldlerpangle +
+                         FixedMul(frac, R_SmoothPlaying_Get(player) + localview.lerpangle -
+                                        player->prev_viewangle - localview.oldlerpangle));
+        }
+
+        if (localview.usepitch && dsda_FreeAim())
+          viewpitch = G_LocalViewPitch(dsda_PlayerPitch(player), localview.pitch);
+      }
     }
   }
   else

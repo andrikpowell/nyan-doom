@@ -858,21 +858,24 @@ static void AM_changeWindowLoc(void)
                    incx, incy);
 }
 
-static void AM_AddMousePan(int x, int y)
+static void AM_AddMousePan(float x, float y)
 {
-  int64_t sensitivity = map_mouse_pan_sensitivity;
-  int64_t dx, dy;
+  double sensitivity = map_mouse_pan_sensitivity;
+  double dx, dy;
+  int64_t panx, pany;
 
   sensitivity += 5;
 
-  dx = sensitivity * x * SCREENWIDTH  / (320 * PAN_MOUSE_SCALE);
-  dy = sensitivity * y * SCREENHEIGHT / (200 * PAN_MOUSE_SCALE);
+  dx = sensitivity * x * SCREENWIDTH  / (320.0 * PAN_MOUSE_SCALE);
+  dy = sensitivity * y * SCREENHEIGHT / (200.0 * PAN_MOUSE_SCALE);
 
-  dx = FTOM((fixed_t)CLAMP(dx, INT_MIN / FRACUNIT, INT_MAX / FRACUNIT));
-  dy = FTOM((fixed_t)CLAMP(dy, INT_MIN / FRACUNIT, INT_MAX / FRACUNIT));
+  dx = CLAMP(dx, (double)INT_MIN / FRACUNIT, (double)INT_MAX / FRACUNIT);
+  dy = CLAMP(dy, (double)INT_MIN / FRACUNIT, (double)INT_MAX / FRACUNIT);
+  panx = FixedMul((fixed_t)lround(dx * FRACUNIT), scale_ftom);
+  pany = FixedMul((fixed_t)lround(dy * FRACUNIT), scale_ftom);
 
-  m_paninc2.x = (fixed_t)CLAMP(m_paninc2.x + dx, INT_MIN, INT_MAX);
-  m_paninc2.y = (fixed_t)CLAMP(m_paninc2.y + dy, INT_MIN, INT_MAX);
+  m_paninc2.x = (fixed_t)CLAMP(m_paninc2.x + panx, INT_MIN, INT_MAX);
+  m_paninc2.y = (fixed_t)CLAMP(m_paninc2.y + pany, INT_MIN, INT_MAX);
 }
 
 //
@@ -1880,11 +1883,11 @@ dboolean AM_Responder
     }
   }
   // mouse
-  else if (ev->type == ev_mousemotion && (ev->data1.i || ev->data2.i))
+  else if (ev->type == ev_mousemotion && (ev->data1.f || ev->data2.f))
   {
     if (automap_mouse_pan && !automap_follow)
     {
-      AM_AddMousePan(ev->data1.i, ev->data2.i);
+      AM_AddMousePan(ev->data1.f, ev->data2.f);
       return true;
     }
   }

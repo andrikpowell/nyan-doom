@@ -439,6 +439,9 @@ void D_Display (fixed_t frac)
   if (!I_StartDisplay())
     return;
 
+  if (D_UseFastMouseInput() && dsda_AllowMouse())
+    I_ReadMouse();
+
   if (setsizeneeded) {               // change the view size if needed
     R_ExecuteSetViewSize();
     oldgamestate = GS_DEFAULT;            // force background redraw

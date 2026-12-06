@@ -218,7 +218,7 @@ void e6y_G_DoWorldDone(void);
 void I_ProcessWin32Mouse(void);
 void I_StartWin32Mouse(void);
 void I_EndWin32Mouse(void);
-int AccelerateMouse(int val);
+double AccelerateMouse(float val);
 int AccelerateAnalog(float val);
 void AccelChanging(void);
 
