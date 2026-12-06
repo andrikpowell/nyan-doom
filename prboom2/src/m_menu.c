@@ -4732,6 +4732,7 @@ setup_menu_t keys_cheats_settings[] =
   { "Chicken", S_INPUT, m_scrn, g_raven, KB_X, 0, dsda_input_chicken },
   { "No Target", S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_notarget },
   { "Freeze", S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_freeze },
+  { "Interactive Camera", S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0, dsda_input_camera },
   { "Basilisk", S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0, dsda_input_basilisk },
 
   PREV_PAGE(keys_inventory_settings),
