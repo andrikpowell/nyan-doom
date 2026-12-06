@@ -622,6 +622,7 @@ void e6y_WriteStats(void)
 //--------------------------------------------------
 
 static double mouse_accelfactor;
+static double mouse_accelscale;
 static double analog_accelfactor;
 
 void AccelChanging(void)
@@ -631,6 +632,7 @@ void AccelChanging(void)
 
   mouse_acceleration = dsda_IntConfig(dsda_config_mouse_acceleration);
   mouse_accelfactor = (double) mouse_acceleration / 100.0 + 1.0;
+  mouse_accelscale = (double) (mouse_acceleration + 10) / 10.0;
 
   analog_acceleration = dsda_IntConfig(dsda_config_analog_look_acceleration);
   analog_accelfactor = (double) analog_acceleration / 100.0 + 1.0;
@@ -638,6 +640,10 @@ void AccelChanging(void)
 
 double AccelerateMouse(float val)
 {
+  // Use linear multiplier for raw input
+  if (dsda_IntConfig(dsda_config_mouse_raw_input))
+    return val * mouse_accelscale;
+
   if (!mouse_accelfactor)
     return val;
 
