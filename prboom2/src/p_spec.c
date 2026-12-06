@@ -1464,6 +1464,18 @@ short P_CeilingLightLevel(const sector_t *sec)
   );
 }
 
+int P_FloorTint(const sector_t *sec)
+{
+  return sec->floorlightsec == -1 ? sec->tint
+                                  : sectors[sec->floorlightsec].tint;
+}
+
+int P_CeilingTint(const sector_t *sec)
+{
+  return sec->ceilinglightsec == -1 ? sec->tint
+                                    : sectors[sec->ceilinglightsec].tint;
+}
+
 dboolean P_FloorPlanesDiffer(const sector_t *sec, const sector_t *other)
 {
   return sec->floorpic != other->floorpic ||
@@ -1473,6 +1485,7 @@ dboolean P_FloorPlanesDiffer(const sector_t *sec, const sector_t *other)
          sec->floor_xscale != other->floor_xscale ||
          sec->floor_yscale != other->floor_yscale ||
          sec->special != other->special ||
+         sec->tint != other->tint ||
          sec->floorlightsec != other->floorlightsec ||
          P_FloorLightLevel(sec) != P_FloorLightLevel(other);
 }
@@ -1485,6 +1498,7 @@ dboolean P_CeilingPlanesDiffer(const sector_t *sec, const sector_t *other)
          sec->ceiling_rotation != other->ceiling_rotation ||
          sec->ceiling_xscale != other->ceiling_xscale ||
          sec->ceiling_yscale != other->ceiling_yscale ||
+         sec->tint != other->tint ||
          sec->ceilinglightsec != other->ceilinglightsec ||
          P_CeilingLightLevel(sec) != P_CeilingLightLevel(other);
 }
@@ -1586,6 +1600,13 @@ int P_CheckTag(line_t *line)
     case 2096:
     case 2097:
     case 2098:
+    case 2075:              // ID24 sector colormaps
+    case 2076:
+    case 2077:
+    case 2078:
+    case 2079:
+    case 2080:
+    case 2081:
       return 1;   // zero tag allowed
 
     default:
@@ -2027,7 +2048,8 @@ void EV_ChangeMusic(line_t *line, int side)
   dboolean loops = false;
   dboolean resets = false;
 
-  int music = side ? line->backmusic : line->frontmusic;
+  side_t *sidedef = &sides[line->sidenum[0]];
+  int music = side ? sidedef->bottomindex : sidedef->topindex;
 
   switch (line->special)
   {
@@ -2063,6 +2085,17 @@ void EV_ChangeMusic(line_t *line, int side)
 
   if (once)
     line->special = 0;
+}
+
+void EV_ChangeColormap(line_t *line, int side)
+{
+    const int *id_p;
+
+    side_t *sidedef = &sides[line->sidenum[0]];
+    int colormap_index = side ? sidedef->bottomindex : sidedef->topindex;
+
+    FIND_SECTORS(id_p, line->special_args[0])
+      sectors[*id_p].tint = colormap_index;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2692,6 +2725,12 @@ void P_CrossCompatibleSpecialLine(line_t *line, int side, mobj_t *thing, dboolea
       EV_ChangeMusic(line, side);
       break;
 
+    case 2076:
+    case 2077:
+      // ID24 Colormaps
+      EV_ChangeColormap(line, (line->special == 2077));
+      break;
+
       // Extended walk triggers
 
       // jff 1/29/98 added new linedef types to fill all functions out so that
@@ -3192,6 +3231,17 @@ void P_ShootCompatibleSpecialLine(mobj_t *thing, line_t *line, int side)
       EV_ChangeMusic(line, side);
       break;
 
+    // ID24 Colormaps
+    case 2080:
+      P_ChangeSwitchTexture(line,0);
+      EV_ChangeColormap(line, side);
+      break;
+
+    case 2081:
+      P_ChangeSwitchTexture(line,1);
+      EV_ChangeColormap(line, side);
+      break;
+
     //jff 1/30/98 added new gun linedefs here
     // killough 1/31/98: added demo_compatibility check, added inner switch
 
@@ -3231,7 +3281,9 @@ int disable_nuke;  // killough 12/98: nukage disabling cheat
 
 static void P_ApplySectorDamage(player_t *player, int damage, int leak, method_t mod)
 {
-  if (!disable_nuke)
+  const dboolean do_damage = !disable_nuke && !(player->mo->flags & MF_NOCLIP);
+
+  if (do_damage)
     if (!player->powers[pw_ironfeet] || (leak && P_Random(pr_slimehurt) < leak))
       if (!(leveltime & 0x1f))
         P_DamageMobjBy(player->mo, NULL, NULL, damage, mod);
@@ -3312,15 +3364,19 @@ void P_PlayerInCompatibleSector(player_t *player, sector_t *sector)
     if (mbf21 && sector->special & DEATH_MASK)
     {
       int i;
+      const dboolean do_damage = !disable_nuke && !(player->mo->flags & MF_NOCLIP);
 
       switch ((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT)
       {
         case 0:
-          if (!player->powers[pw_invulnerability] && !player->powers[pw_ironfeet])
+          if (!player->powers[pw_invulnerability] &&
+              !player->powers[pw_ironfeet] &&
+              do_damage)
             P_DamageMobj(player->mo, NULL, NULL, 10000);
           break;
         case 1:
-          P_DamageMobj(player->mo, NULL, NULL, 10000);
+          if (do_damage)
+            P_DamageMobj(player->mo, NULL, NULL, 10000);
           break;
         case 2:
           for (i = 0; i < g_maxplayers; i++)
@@ -3336,7 +3392,7 @@ void P_PlayerInCompatibleSector(player_t *player, sector_t *sector)
           break;
       }
     }
-    else if (!disable_nuke)
+    else
     {
       P_ApplyGeneralizedSectorDamage(player, (sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT, mod);
     }
@@ -4044,6 +4100,14 @@ void P_SpawnCompatibleExtra(line_t *l, int i)
       {
         sectors[*id_p].floorsky = i | PL_SKYFLAT_LINE;
         sectors[*id_p].ceilingsky = i | PL_SKYFLAT_LINE;
+      }
+      break;
+
+    case 2075:
+      FIND_SECTORS(id_p, lines[i].special_args[0])
+      {
+        side_t *side = &sides[lines[i].sidenum[0]];
+        sectors[*id_p].tint = side->topindex;
       }
       break;
   }
@@ -5731,6 +5795,35 @@ void P_CrossHereticSpecialLine(line_t * line, int side, mobj_t * thing, dboolean
     }
 }
 
+static void P_ApplyHereticSectorDamage(player_t *player, int damage, method_t mod)
+{
+    int damage_interval = 31;
+    mobj_t* inflictor = NULL;
+
+    if (disable_nuke || (player->mo->flags & MF_NOCLIP))
+      return;
+
+    if (mod == MOD_Slime)
+    {
+      damage_interval = 31;
+      inflictor = NULL;
+    }
+    else if (mod == MOD_Lava)
+    {
+      damage_interval = 15;
+      inflictor = &LavaInflictor;
+    }
+
+    if (!(leveltime & damage_interval))
+    {
+      P_DamageMobjBy(player->mo, inflictor, NULL, damage, mod);
+
+      // Play sfx + spawn splash
+      if (mod == MOD_Lava)
+        P_HitFloor(player->mo);
+    }
+}
+
 void P_PlayerInHereticSector(player_t * player, sector_t * sector)
 {
     static int pushTab[5] = {
@@ -5744,32 +5837,17 @@ void P_PlayerInHereticSector(player_t * player, sector_t * sector)
     switch (sector->special)
     {
         case 7:                // Damage_Sludge
-            if (!(leveltime & 31))
-            {
-                P_DamageMobjBy(player->mo, NULL, NULL, 4, MOD_Slime);
-            }
+            P_ApplyHereticSectorDamage(player, 4, MOD_Slime);
             break;
         case 5:                // Damage_LavaWimpy
-            if (!(leveltime & 15))
-            {
-                P_DamageMobjBy(player->mo, &LavaInflictor, NULL, 5, MOD_Lava);
-                P_HitFloor(player->mo);
-            }
+            P_ApplyHereticSectorDamage(player, 5, MOD_Lava);
             break;
         case 16:               // Damage_LavaHefty
-            if (!(leveltime & 15))
-            {
-                P_DamageMobjBy(player->mo, &LavaInflictor, NULL, 8, MOD_Lava);
-                P_HitFloor(player->mo);
-            }
+            P_ApplyHereticSectorDamage(player, 8, MOD_Lava);
             break;
         case 4:                // Scroll_EastLavaDamage
             P_Thrust(player, 0, 2048 * 28);
-            if (!(leveltime & 15))
-            {
-                P_DamageMobjBy(player->mo, &LavaInflictor, NULL, 5, MOD_Lava);
-                P_HitFloor(player->mo);
-            }
+            P_ApplyHereticSectorDamage(player, 5, MOD_Lava);
             break;
         case 9:                // SecretArea
             P_CollectSecretVanilla(sector, player);
@@ -5869,6 +5947,10 @@ void P_PlayerOnSpecialFlat(player_t * player, int floorType)
 {
     if (player->mo->z != player->mo->floorz)
     {                           // Player is not touching the floor
+        return;
+    }
+    if (disable_nuke || (player->mo->flags & MF_NOCLIP))
+    {
         return;
     }
     switch (floorType)
@@ -6016,7 +6098,7 @@ dboolean P_TestActivateZDoomLine(line_t *line, mobj_t *mo, int side, line_activa
 
   if (activationType == SPAC_USE || activationType == SPAC_USEBACK)
   {
-    // TODO: possible "check switch range" mapinfo flag
+    // MAPINFO_TODO: possible "check switch range" mapinfo flag
     if ((line->flags & ML_CHECKSWITCHRANGE) && !P_CheckSwitchRange(line, mo, side))
     {
       return false;
@@ -6064,7 +6146,7 @@ dboolean P_TestActivateZDoomLine(line_t *line, mobj_t *mo, int side, line_activa
     // lax activation checks, monsters can also activate certain lines
     // even without them being marked as monster activate-able. This is
     // the default for non-Hexen maps in Hexen format.
-    // TODO: possible "check switch range" mapinfo flag
+    // MAPINFO_TODO: possible "check switch range" mapinfo flag
 
     if ((activationType == SPAC_USE || activationType == SPAC_PUSH) && line->flags & ML_SECRET)
       return false;    // never open secret doors

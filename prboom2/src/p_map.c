@@ -176,7 +176,7 @@ dboolean PIT_StompThing (mobj_t* thing)
 
   // monsters don't stomp things except on boss level
   // killough 8/9/98: make consistent across all levels
-  // TODO: possible "monster telefrag" mapinfo flag
+  // MAPINFO_TODO: possible "monster telefrag" mapinfo flag
   if (!telefrag && !(tmthing->flags2 & MF2_TELESTOMP))
     return false;
 
@@ -4366,7 +4366,7 @@ static void CheckForPushSpecial(line_t * line, int side, mobj_t * mobj)
         }
         else if (mobj->flags2 & MF2_IMPACT)
         {
-            // TODO: possible "missile activates impact lines" mapinfo flag
+            // MAPINFO_TODO: possible "missile activates impact lines" mapinfo flag
             // By default, hexen always has this flag
             if (hexen || !(mobj->flags & MF_MISSILE) ||
                 !mobj->target)

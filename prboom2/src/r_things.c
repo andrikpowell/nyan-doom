@@ -441,7 +441,7 @@ static vissprite_t *R_NewVisSprite(void)
 int   *mfloorclip;   // dropoff overflow
 int   *mceilingclip; // dropoff overflow
 fixed_t spryscale;
-int64_t sprtopscreen; // R_WiggleFix
+int64_t sprtopscreen;
 int colheight; // Scaled software fuzz
 
 void R_DrawMaskedColumn(
@@ -454,8 +454,8 @@ void R_DrawMaskedColumn(
 )
 {
   int     i;
-  int64_t     topscreen; // R_WiggleFix
-  int64_t     bottomscreen; // R_WiggleFix
+  int64_t     topscreen;
+  int64_t     bottomscreen;
   fixed_t basetexturemid = dcvars->texturemid;
   dboolean tutti_frutti = false;
 
@@ -524,7 +524,7 @@ void R_DrawMaskedColumn(
   dcvars->texturemid = basetexturemid;
 }
 
-static void R_SetSpritelights(int lightlevel)
+static void R_SetSpritelights(int lightlevel, int tint)
 {
   int lightnum;
 
@@ -537,7 +537,9 @@ static void R_SetSpritelights(int lightlevel)
   if (nyan_liteamp)
     lightnum += NYAN_LITESCALE;
 
-  spritelights = scalelight[CLAMP(lightnum, 0, LIGHTLEVELS - 1)];
+  // ID24 per-sector colormaps
+  spritelights = tint ? c_scalelight[tint][CLAMP(lightnum, 0, LIGHTLEVELS - 1)]
+                      : scalelight[CLAMP(lightnum, 0, LIGHTLEVELS - 1)];
 }
 
 static void R_UpdateFuzzCellSize(vissprite_t *vis)
@@ -656,7 +658,7 @@ static void R_DrawVisSprite(vissprite_t *vis)
   dcvars.texturemid = vis->texturemid;
   frac = vis->startfrac;
   spryscale = vis->scale;
-  sprtopscreen = centeryfrac - FixedMul(dcvars.texturemid,spryscale);
+  sprtopscreen = centeryfrac - FixedMul64(dcvars.texturemid, spryscale);
 
   // check to see if weapon is a vissprite
   if(vis->mobjflags & MF_PLAYERSPRITE)
@@ -669,8 +671,8 @@ static void R_DrawVisSprite(vissprite_t *vis)
 
   if (vis->floorclip && !(vis->mobjflags & MF_PLAYERSPRITE))
   {
-    fixed_t sprbotscreen = (fixed_t)(sprtopscreen + FixedMul(LittleShort(patch->height) << FRACBITS, spryscale));
-    dcvars.baseclip = (sprbotscreen - FixedMul(vis->floorclip, spryscale)) >> FRACBITS;
+    int64_t sprbotscreen = sprtopscreen + (int64_t)LittleShort(patch->height) * spryscale;
+    dcvars.baseclip = (int)((sprbotscreen - FixedMul64(vis->floorclip, spryscale)) >> FRACBITS);
   }
 
   for (dcvars.x=vis->x1 ; dcvars.x<=vis->x2 ; dcvars.x++, frac += vis->xiscale)
@@ -727,6 +729,8 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
   vissprite_t *vis;
   fixed_t   iscale;
   int heightsec;      // killough 3/27/98
+  sector_t *sec;
+  int tint;
 
   // transform the origin point
   //e6y
@@ -970,13 +974,21 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
     vis->startfrac += vis->xiscale*(vis->x1-x1);
   vis->patch = lump;
 
-  R_SetSpritelights(lightlevel);
+  sec = thing->subsector->sector;
+
+  // ID24 per-sector colormaps
+  tint = sec->floorlightsec == -1 ? sec->tint
+                                  : sectors[sec->floorlightsec].tint;
+
+  R_SetSpritelights(lightlevel, tint);
 
   // get light level
   if (thing->flags & g_mf_shadow_fuzz)
       vis->colormap = NULL;             // shadow draw
   else if (fixedcolormap && !nyan_liteamp)
     vis->colormap = fixedcolormap;      // fixed map
+  else if (LevelUseFullBright && thing->frame & FF_FULLBRIGHT && tint)
+    vis->colormap = colormaps[tint];    // ID24 Colormaps
   else if (LevelUseFullBright && thing->frame & FF_FULLBRIGHT)
     vis->colormap = fullcolormap;     // full bright  // killough 3/20/98
   else
@@ -988,6 +1000,19 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
     }
 
   R_UpdateVisSpriteTranMap(vis, thing);
+}
+
+static int R_SpriteLightLevel(sector_t *sec)
+{
+  sector_t tempsec;
+  int floorlightlevel;
+  int ceilinglightlevel;
+
+  if (compatibility_level <= boom_202_compatibility)
+    return sec->lightlevel;
+
+  R_FakeFlat(sec, &tempsec, &floorlightlevel, &ceilinglightlevel, NULL, NULL, false);
+  return (floorlightlevel + ceilinglightlevel) / 2;
 }
 
 // [AR] Nearby Sprites Array Stuff
@@ -1287,7 +1312,7 @@ static fixed_t R_WeaponPitchOffset(pspdef_t *psp)
   return (fixed_t)(offset * FRACUNIT);
 }
 
-static void R_DrawPSprite (pspdef_t *psp)
+static void R_DrawPSprite (pspdef_t *psp, int tint)
 {
   int           x1, x2;
   int           gx1;
@@ -1425,6 +1450,8 @@ static void R_DrawPSprite (pspdef_t *psp)
   }
   else if (fixedcolormap)
     vis->colormap = fixedcolormap;           // fixed color
+  else if (psp->state->frame & FF_FULLBRIGHT && tint)
+    vis->colormap = colormaps[tint];        // ID24 Colormaps
   else if (psp->state->frame & FF_FULLBRIGHT)
     vis->colormap = fullcolormap;            // full bright // killough 3/20/98
   else
@@ -1512,24 +1539,19 @@ static void R_DrawPSprite (pspdef_t *psp)
   else
   {
     int lightlevel;
-    sector_t tmpsec;
-    int floorlightlevel, ceilinglightlevel;
 
     if ((vis->colormap==fixedcolormap) || (vis->colormap==fullcolormap))
       lightlevel=255;
     else
     {
-//      lightlevel = (viewplayer->mo->subsector->sector->lightlevel) + (extralight << LIGHTSEGSHIFT);
-      R_FakeFlat( viewplayer->mo->subsector->sector, &tmpsec,
-                  &floorlightlevel, &ceilinglightlevel, false);
-      lightlevel = ((floorlightlevel+ceilinglightlevel) >> 1) + (extralight << LIGHTSEGSHIFT);
+      lightlevel = R_SpriteLightLevel(viewplayer->mo->subsector->sector) + (extralight << LIGHTSEGSHIFT);
 
       if (lightlevel < 0)
         lightlevel = 0;
       else if (lightlevel >= 255)
         lightlevel = 255;
     }
-    gld_DrawWeapon(lump,vis,lightlevel);
+    gld_DrawWeapon(lump,vis,flip,lightlevel,tint);
   }
 }
 
@@ -1540,13 +1562,21 @@ static void R_DrawPSprite (pspdef_t *psp)
 void R_DrawPlayerSprites(void)
 {
   int i;
+  int tint;
   pspdef_t *psp;
+  sector_t *sector;
 
   if (walkcamera.type != walkcamera_off || R_ChasecamOn())
     return;
 
+  sector = viewplayer->mo->subsector->sector;
+
+  // ID24 Colormaps
+  tint = sector->floorlightsec == -1 ? sector->tint
+                                     : sectors[sector->floorlightsec].tint;
+
   // get light level
-  R_SetSpritelights(viewplayer->mo->subsector->sector->lightlevel);
+  R_SetSpritelights(R_SpriteLightLevel(sector), tint);
 
   // clip to screen bounds
   mfloorclip = screenheightarray;
@@ -1555,7 +1585,7 @@ void R_DrawPlayerSprites(void)
   // add all active psprites
   for (i=0, psp=viewplayer->psprites; i<NUMPSPRITES; i++,psp++)
     if (psp->state)
-      R_DrawPSprite (psp);
+      R_DrawPSprite (psp, tint);
 }
 
 //

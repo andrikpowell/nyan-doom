@@ -159,7 +159,7 @@ static dboolean P_CheckRange(mobj_t *actor, fixed_t range)
     P_AproxDistance(pl->x-actor->x, pl->y-actor->y) < range &&
     P_CheckSight(actor, actor->target) &&
     ( // finite height!
-      // TODO: possible "passover" mapinfo flag
+      // MAPINFO_TODO: possible "passover" mapinfo flag
       !(raven) ||
       (
         pl->z <= actor->z + actor->height &&

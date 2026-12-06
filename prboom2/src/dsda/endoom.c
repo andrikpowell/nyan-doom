@@ -504,7 +504,7 @@ void dsda_WindowEndoom(void)
             break;
         }
 
-        TXT_Sleep(0);
+        SDL_Delay(10);
     }
 
     // Shut down text mode screen

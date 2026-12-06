@@ -88,162 +88,28 @@ static int      rw_x;
 static int      rw_stopx;
 static angle_t  rw_centerangle;
 static fixed_t  rw_offset;
-static fixed_t  rw_scale;
-static fixed_t  rw_scalestep;
 static fixed_t  rw_midtexturemid;
 static fixed_t  rw_toptexturemid;
 static fixed_t  rw_bottomtexturemid;
 static int      rw_lightlevel;
+static int      rw_tint;
 static int      worldtop;
 static int      worldbottom;
 static int      worldhigh;
 static int      worldlow;
-static int64_t  pixhigh; // R_WiggleFix
-static int64_t  pixlow; // R_WiggleFix
-static int64_t  pixhighstep;// [PN] WiggleFix
-static int64_t  pixlowstep; // [PN] WiggleFix
-static int64_t  topfrac; // R_WiggleFix
-static int64_t  topstep;    // [PN] WiggleFix
-static int64_t  bottomfrac; // R_WiggleFix
-static int64_t  bottomstep; // [PN] WiggleFix
 
-// [AR] Only use DDA for projected walls spanning at least 1/16 of the view
-// Improves performance quite a bit, while not being visually noticeable
-#define DDA_MIN_SPAN (viewwidth / 16)
+static int64_t  rw_scale;
+static int64_t  rw_scalestep;
 
-// [PN] Sub-pixel stable DDA for rw_scale/topfrac/bottomfrac
-//
-// Integer division used for rw_scalestep leaves a remainder. Accumulating the
-// truncated step causes a tiny drift that is most noticeable toward the right
-// edge of long walls. We fix this by distributing the remainder Bresenham-style
-// and applying the same +1/-1 correction to dependent 64-bit fractions.
-
-static fixed_t  rw_scalespan;
-static int64_t  rw_scalerem;
-static int64_t  rw_scaleerr;
-static dboolean  have_pixhigh;
-static dboolean  have_pixlow;
-
-// [PN] Cached constants for DDA correction (per wall range).
-static int64_t  rw_scalespan64;
-static int64_t  rw_worldtopcorr;
-static int64_t  rw_worldbottomcorr;
-static int64_t  rw_worldhighcorr;
-static int64_t  rw_worldlowcorr;
-
-// [PN] Shared sub-pixel DDA step for solid and masked wall passes.
-// Returns +1 / -1 when error compensation must be applied this column.
-static inline int R_DDACompStep (int64_t *const err, const int64_t rem,
-                                 const int64_t span)
-{
-    *err += rem;
-
-    if (*err >= span)
-    {
-        *err -= span;
-        return 1;
-    }
-    else if (*err <= -span)
-    {
-        *err += span;
-        return -1;
-    }
-
-    return 0;
-}
+// [AR] Extended precision for wall scale interpolation
+#define WALLSCALEBITS 32 // Use second half of 64 for precision
+#define WALLSCALESHIFT (WALLSCALEBITS - FRACBITS)
+#define WALLSCALEUNIT ((int64_t)1 << WALLSCALESHIFT)
 
 static int      *maskedtexturecol; // dropoff overflow
 
-static int	max_rwscale = 64 * FRACUNIT;
-static int	HEIGHTBITS = 12;
-static int	HEIGHTUNIT = (1 << 12);
-static int	invhgtbits = 4;
-
 /* cph - allow crappy fake contrast to be disabled */
 fake_contrast_mode_t fake_contrast_mode;
-
-//
-// R_FixWiggle()
-// Dynamic wall/texture rescaler, AKA "WiggleHack II"
-//  by Kurt "kb1" Baumgardner ("kb")
-//
-//  [kb] When the rendered view is positioned, such that the viewer is
-//   looking almost parallel down a wall, the result of the scale
-//   calculation in R_ScaleFromGlobalAngle becomes very large. And, the
-//   taller the wall, the larger that value becomes. If these large
-//   values were used as-is, subsequent calculations would overflow
-//   and crash the program.
-//
-//  Therefore, vanilla Doom clamps this scale calculation, preventing it
-//   from becoming larger than 0x400000 (64*FRACUNIT). This number was
-//   chosen carefully, to allow reasonably-tight angles, with reasonably
-//   tall sectors to be rendered, within the limits of the fixed-point
-//   math system being used. When the scale gets clamped, Doom cannot
-//   properly render the wall, causing an undesirable wall-bending
-//   effect that I call "floor wiggle".
-//
-//  Modern source ports offer higher video resolutions, which worsens
-//   the issue. And, Doom is simply not adjusted for the taller walls
-//   found in many PWADs.
-//
-//  WiggleHack II attempts to correct these issues, by dynamically
-//   adjusting the fixed-point math, and the maximum scale clamp,
-//   on a wall-by-wall basis. This has 2 effects:
-//
-//  1. Floor wiggle is greatly reduced and/or eliminated.
-//  2. Overflow is not longer possible, even in levels with maximum
-//     height sectors.
-//
-//  It is not perfect across all situations. Some floor wiggle can be
-//   seen, and some texture strips may be slight misaligned in extreme
-//   cases. These effects cannot be corrected without increasing the
-//   precision of various renderer variables, and, possibly, suffering
-//   a performance penalty.
-//
-
-void R_FixWiggle(sector_t *sec)
-{
-  static int  lastheight = 0;
-
-  static const struct
-  {
-    int clamp;
-    int heightbits;
-  } scale_values[9] = {
-    {2048 * FRACUNIT, 12}, {1024 * FRACUNIT, 12}, {1024 * FRACUNIT, 11},
-    { 512 * FRACUNIT, 11}, { 512 * FRACUNIT, 10}, { 256 * FRACUNIT, 10},
-    { 256 * FRACUNIT, 9},  { 128 * FRACUNIT, 9},  {  64 * FRACUNIT, 9},
-  };
-
-  int height = (sec->ceilingheight - sec->floorheight) >> FRACBITS;
-
-  // disallow negative heights, force cache initialization
-  if (height < 1)
-    height = 1;
-
-  // early out?
-  if (height != lastheight)
-  {
-    lastheight = height;
-
-    // initialize, or handle moving sector
-    if (height != sec->cachedheight)
-    {
-      frontsector->cachedheight = height;
-      frontsector->scaleindex = 0;
-      height >>= 7;
-      // calculate adjustment
-      while ((height >>= 1))
-        frontsector->scaleindex++;
-    }
-
-    // fine-tune renderer for this wall
-    max_rwscale = scale_values[frontsector->scaleindex].clamp;
-    HEIGHTBITS = scale_values[frontsector->scaleindex].heightbits;
-    HEIGHTUNIT = 1 << HEIGHTBITS;
-    invhgtbits = 16 - HEIGHTBITS;
-  }
-}
 
 //
 // R_ScaleFromGlobalAngle
@@ -259,25 +125,12 @@ static fixed_t R_ScaleFromGlobalAngle(angle_t visangle)
 {
   angle_t anglea = ANG90 + (visangle - viewangle);
   angle_t angleb = ANG90 + (visangle - rw_normalangle);
-  int den = FixedMul(rw_distance, finesine[anglea >> ANGLETOFINESHIFT]);
+  fixed_t den = FixedMul(rw_distance, finesine[anglea >> ANGLETOFINESHIFT]);
   // proff 11/06/98: Changed for high-res
   fixed_t num = FixedMul(projectiony, finesine[angleb >> ANGLETOFINESHIFT]);
-  fixed_t scale;
+  fixed_t scale = FixedDiv(num, den);
 
-  if (den > (num >> 16))
-  {
-    scale = FixedDiv(num, den);
-
-    // [kb] use R_WiggleFix clamp
-    if (scale > max_rwscale)
-      scale = max_rwscale;
-    else if (scale < 256)
-      scale = 256;
-  }
-  else
-    scale = max_rwscale;
-
-  return scale;
+  return MAX(scale, 256);
 }
 
 const int fake_contrast_value = 16;
@@ -285,14 +138,14 @@ const int fake_contrast_value = 16;
 static dboolean R_FakeContrast(seg_t *seg)
 {
   return fake_contrast_mode != FAKE_CONTRAST_MODE_OFF &&
-         // TODO: possible "even fake contrast" mapinfo flag
+         // MAPINFO_TODO: possible "even fake contrast" mapinfo flag
          seg && !(seg->sidedef->flags & SF_NOFAKECONTRAST) && !hexen;
 }
 
 static dboolean R_SmoothLighting(seg_t *seg)
 {
   return fake_contrast_mode == FAKE_CONTRAST_MODE_SMOOTH ||
-         // TODO: possible "smooth fake contrast" mapinfo flag
+         // MAPINFO_TODO: possible "smooth fake contrast" mapinfo flag
          seg->sidedef->flags & SF_SMOOTHLIGHTING;
 }
 
@@ -339,7 +192,9 @@ const lighttable_t** GetLightTable(int lightlevel)
   if (nyan_liteamp)
     lightnum += NYAN_LITESCALE;
 
-  return scalelight[CLAMP(lightnum, 0, LIGHTLEVELS - 1)];
+  // ID24 per-sector colormaps
+  return rw_tint ? c_scalelight[rw_tint][CLAMP(lightnum, 0, LIGHTLEVELS - 1)] :
+                   scalelight[CLAMP(lightnum, 0, LIGHTLEVELS - 1)];
 }
 
 static void R_UpdateWallLights(int lightlevel)
@@ -444,10 +299,8 @@ void R_RenderMaskedSegRange(drawseg_t *ds, int x1, int x2)
   const rpatch_t *patch;
   R_DrawColumn_f colfunc;
   draw_column_vars_t dcvars;
-  int64_t masked_scalerem;
-  int64_t masked_scaleerr;
-  int64_t masked_scalespan64;
-  int masked_scalespan;
+  int64_t masked_scale;
+  sector_t *fakeflat;
 
   R_SetDefaultDrawColumnVars(&dcvars);
 
@@ -475,43 +328,20 @@ void R_RenderMaskedSegRange(drawseg_t *ds, int x1, int x2)
   if (raven || !comp[comp_maskedanim])
     texnum = texturetranslation[texnum];
 
+  fakeflat = R_FakeFlat(frontsector, &tempsec, NULL, NULL, NULL, NULL, false);
+
   // killough 4/13/98: get correct lightlevel for 2s normal textures
-  rw_lightlevel = R_FakeFlat(frontsector, &tempsec, NULL, NULL, false) ->lightlevel;
+  rw_lightlevel = fakeflat->lightlevel;
+
+  // Get tint lightlevel for ID24 Colormaps
+  rw_tint = fakeflat->tint;
+
   R_ApplyMidLight(curline->sidedef);
 
   maskedtexturecol = ds->maskedtexturecol;
 
   rw_scalestep = ds->scalestep;
-  spryscale = ds->scale1 + (x1 - ds->x1)*rw_scalestep;
-
-  // [PN] Sub-pixel stable DDA for masked pass (transparent upper/mid).
-  // Keeps masked columns aligned with solid-pass scale stepping.
-  masked_scalerem = 0;
-  masked_scaleerr = 0;
-  masked_scalespan64 = 0;
-  masked_scalespan = ds->x2 - ds->x1;
-
-  if (masked_scalespan >= DDA_MIN_SPAN)
-  {
-      const int64_t delta = (int64_t)ds->scale2 - (int64_t)ds->scale1;
-      const int64_t step64 = delta / (int64_t)masked_scalespan;
-      const int advance = x1 - ds->x1;
-
-      masked_scalerem = delta - step64 * (int64_t)masked_scalespan;
-      masked_scalespan64 = (int64_t)masked_scalespan;
-
-      if (advance > 0 && masked_scalerem)
-      {
-          int i;
-
-          for (i = 0; i < advance; ++i)
-          {
-              spryscale += R_DDACompStep(&masked_scaleerr,
-                                          masked_scalerem,
-                                          masked_scalespan64);
-          }
-      }
-  }
+  masked_scale = (int64_t)ds->scale1 * WALLSCALEUNIT + (x1 - ds->x1) * rw_scalestep;
 
   mfloorclip = ds->sprbottomclip;
   mceilingclip = ds->sprtopclip;
@@ -535,7 +365,7 @@ void R_RenderMaskedSegRange(drawseg_t *ds, int x1, int x2)
   patch = R_TextureCompositePatchByNum(texnum);
 
   // draw the columns
-  for (dcvars.x = x1 ; dcvars.x <= x2 ; dcvars.x++)
+  for (dcvars.x = x1; dcvars.x <= x2; dcvars.x++, masked_scale += rw_scalestep)
   {
     if (maskedtexturecol[dcvars.x] != INT_MAX) // dropoff overflow
       {
@@ -543,6 +373,8 @@ void R_RenderMaskedSegRange(drawseg_t *ds, int x1, int x2)
         const rcolumn_t *column;
         const rcolumn_t *prevcolumn;
         const rcolumn_t *nextcolumn;
+
+        spryscale = (fixed_t)(masked_scale >> WALLSCALESHIFT);
 
         R_ApplyLightColormap(&dcvars, spryscale);
 
@@ -561,7 +393,7 @@ void R_RenderMaskedSegRange(drawseg_t *ds, int x1, int x2)
             (int64_t) dcvars.texturemid * spryscale;
           if (t + (int64_t) textureheight[texnum] * spryscale < 0 ||
               t > (int64_t) SCREENHEIGHT << FRACBITS*2)
-            goto next_column; // [PN] Keep DDA progression even if this column is skipped.
+            continue;
 
           sprtopscreen = (int64_t)(t >> FRACBITS); // R_WiggleFix
         }
@@ -600,16 +432,6 @@ void R_RenderMaskedSegRange(drawseg_t *ds, int x1, int x2)
 
         maskedtexturecol[dcvars.x] = INT_MAX; // dropoff overflow
       }
-
-next_column:
-    spryscale += rw_scalestep;
-
-    if (masked_scalerem)
-    {
-        spryscale += R_DDACompStep(&masked_scaleerr,
-                                    masked_scalerem,
-                                    masked_scalespan64);
-    }
   }
 
   curline = NULL; /* cph 2001/11/18 - must clear curline now we're done with it, so R_ColourMap doesn't try using it for other things */
@@ -631,6 +453,7 @@ static void R_RenderSegLoop (void)
   draw_column_vars_t dcvars;
   fixed_t texturecolumn = 0;
   fixed_t specific_texturecolumn = 0;
+  const int64_t center = centeryfrac;
 
   R_SetDefaultDrawColumnVars(&dcvars);
   dcvars.flags |= DRAW_COLUMN_WALLTEXTURE;
@@ -639,9 +462,15 @@ static void R_RenderSegLoop (void)
 
   for ( ; rw_x < rw_stopx ; rw_x++)
   {
+    const fixed_t scale = (fixed_t)(rw_scale >> WALLSCALESHIFT);
+
+    // Calculate wall boundaries directly to avoid accumulated rounding errors
+    const int64_t topfrac = center - FixedMul64(worldtop, scale);
+    const int64_t bottomfrac = center - FixedMul64(worldbottom, scale);
+
     // mark floor / ceiling areas
-    int yh = (int)(bottomfrac>>HEIGHTBITS);
-    int yl = (int)((topfrac+HEIGHTUNIT-1)>>HEIGHTBITS);
+    int yh = (int)(bottomfrac >> FRACBITS);
+    int yl = (int)((topfrac + FRACUNIT - 1) >> FRACBITS);
 
     // no space above wall?
     int bottom,top = ceilingclip[rw_x]+1;
@@ -660,6 +489,8 @@ static void R_RenderSegLoop (void)
       {
         ceilingplane->top[rw_x] = top;
         ceilingplane->bottom[rw_x] = bottom;
+        ceilingplane->miny = MIN(ceilingplane->miny, top);
+        ceilingplane->maxy = MAX(ceilingplane->maxy, bottom);
       }
       // SoM: this should be set here
       ceilingclip[rw_x] = bottom;
@@ -678,6 +509,8 @@ static void R_RenderSegLoop (void)
       {
         floorplane->top[rw_x] = top;
         floorplane->bottom[rw_x] = bottom;
+        floorplane->miny = MIN(floorplane->miny, top);
+        floorplane->maxy = MAX(floorplane->maxy, bottom);
       }
       // SoM: This should be set here to prevent overdraw
       floorclip[rw_x] = top;
@@ -693,7 +526,7 @@ static void R_RenderSegLoop (void)
       texturecolumn >>= FRACBITS;
 
       dcvars.x = rw_x;
-      dcvars.iscale = 0xffffffffu / (unsigned)rw_scale;
+      dcvars.iscale = 0xffffffffu / (unsigned)scale;
     }
 
     // draw the wall tiers
@@ -710,7 +543,7 @@ static void R_RenderSegLoop (void)
       dcvars.texheight = midtexheight;
       if (!fixedcolormap || nyan_liteamp)
         R_ApplyMidLight(curline->sidedef);
-      R_ApplyLightColormap(&dcvars, rw_scale);
+      R_ApplyLightColormap(&dcvars, scale);
       colfunc(&dcvars);
       tex_patch = NULL;
       ceilingclip[rw_x] = viewheight;
@@ -722,8 +555,8 @@ static void R_RenderSegLoop (void)
       if (toptexture)
       {
         // top wall
-        int mid = (int)(pixhigh>>HEIGHTBITS);
-        pixhigh += pixhighstep;
+        const int64_t pixhigh = center - FixedMul64(worldhigh, scale);
+        int mid = (int)(pixhigh>>FRACBITS);
 
         if (mid >= floorclip[rw_x])
           mid = floorclip[rw_x]-1;
@@ -741,7 +574,7 @@ static void R_RenderSegLoop (void)
           dcvars.texheight = toptexheight;
           if (!fixedcolormap || nyan_liteamp)
             R_ApplyTopLight(curline->sidedef);
-          R_ApplyLightColormap(&dcvars, rw_scale);
+          R_ApplyLightColormap(&dcvars, scale);
           colfunc(&dcvars);
           tex_patch = NULL;
           ceilingclip[rw_x] = mid;
@@ -757,8 +590,8 @@ static void R_RenderSegLoop (void)
 
       if (bottomtexture)          // bottom wall
       {
-        int mid = (int)((pixlow+HEIGHTUNIT-1)>>HEIGHTBITS);
-        pixlow += pixlowstep;
+        const int64_t pixlow = center - FixedMul64(worldlow, scale);
+        int mid = (int)((pixlow+FRACUNIT-1)>>FRACBITS);
 
         // no space above wall?
         if (mid <= ceilingclip[rw_x])
@@ -777,7 +610,7 @@ static void R_RenderSegLoop (void)
           dcvars.texheight = bottomtexheight;
           if (!fixedcolormap || nyan_liteamp)
             R_ApplyBottomLight(curline->sidedef);
-          R_ApplyLightColormap(&dcvars, rw_scale);
+          R_ApplyLightColormap(&dcvars, scale);
           colfunc(&dcvars);
           tex_patch = NULL;
           floorclip[rw_x] = mid;
@@ -804,24 +637,6 @@ static void R_RenderSegLoop (void)
     }
 
     rw_scale += rw_scalestep;
-    topfrac += topstep;
-    bottomfrac += bottomstep;
-
-    // [PN] Distribute the truncated remainder of rw_scalestep Bresenham-style.
-    // This removes the tiny right-edge drift/jitter on long walls.
-    if (rw_scalerem)
-    {
-        const int dda = R_DDACompStep(&rw_scaleerr, rw_scalerem, rw_scalespan64);
-
-        if (dda)
-        {
-            rw_scale += dda;
-            topfrac    -= dda * rw_worldtopcorr;
-            bottomfrac -= dda * rw_worldbottomcorr;
-            if (have_pixhigh) pixhigh -= dda * rw_worldhighcorr;
-            if (have_pixlow)  pixlow  -= dda * rw_worldlowcorr;
-        }
-    }
   }
 }
 
@@ -921,39 +736,22 @@ void R_StoreWallRange(const int start, const int stop)
   worldtop = frontsector->ceilingheight - viewz;
   worldbottom = frontsector->floorheight - viewz;
 
-  R_FixWiggle(frontsector);
-
   // calculate scale at both ends and step
+  ds_p->scale1 = R_ScaleFromGlobalAngle(viewangle + xtoviewangle[start]);
 
-  ds_p->scale1 = rw_scale =
-    R_ScaleFromGlobalAngle (viewangle + xtoviewangle[start]);
+  rw_scale = (int64_t)ds_p->scale1 * WALLSCALEUNIT;
 
-  rw_scalespan = stop - start;
-  rw_scalerem  = 0;
-  rw_scaleerr  = 0;
-  rw_scalespan64 = (int64_t)rw_scalespan;
-
-  // [PN] Sub-pixel stable wall stepping:
-  // Instead of computing rw_scalestep via fixed_t division (which drops remainder),
-  // we preserve both the integer step and the residual error. The step is applied
-  // per-column, and the error is distributed Bresenham-style across the span,
-  // ensuring sub-pixel precision is evenly compensated. This eliminates visible jitter
-  // toward the right edge of long walls, especially when the camera pans horizontally.
-  if (rw_scalespan > 0)
+  if (stop > start)
   {
-    const int64_t scale2 = (int64_t)R_ScaleFromGlobalAngle (viewangle + xtoviewangle[stop]);
-    const int64_t delta = scale2 - (int64_t)rw_scale;
-    const int64_t step64 = delta / (int64_t)rw_scalespan;
+    ds_p->scale2 = R_ScaleFromGlobalAngle(viewangle + xtoviewangle[stop]);
 
-    ds_p->scale2 = (fixed_t)scale2;
-    ds_p->scalestep = rw_scalestep = (fixed_t)step64;
-    if (rw_scalespan >= DDA_MIN_SPAN)
-      rw_scalerem = delta - step64 * (int64_t)rw_scalespan;
+    ds_p->scalestep = rw_scalestep =
+        (((int64_t)ds_p->scale2 - ds_p->scale1) * WALLSCALEUNIT) / (stop - start);
   }
   else
   {
     ds_p->scale2 = ds_p->scale1;
-    ds_p->scalestep = rw_scalespan = rw_scalestep = 0;
+    ds_p->scalestep = rw_scalestep = 0;
   }
 
   // calculate texture boundaries
@@ -1099,7 +897,8 @@ void R_StoreWallRange(const int start, const int stop)
 
   if (map_format.zdoom && curline->linedef->special == zl_line_horizon)
   {
-    rw_scale = ds_p->scale1 = ds_p->scale2 = rw_scalestep = 0;
+    rw_scale = ds_p->scale1 = ds_p->scale2 = 0;
+    rw_scalestep = ds_p->scalestep = 0;
     midtexture = toptexture = bottomtexture = maskedtexture = 0;
   }
 
@@ -1115,6 +914,7 @@ void R_StoreWallRange(const int start, const int stop)
     rw_centerangle = ANG90 + viewangle - rw_normalangle;
 
     rw_lightlevel = frontsector->lightlevel;
+    rw_tint = frontsector->tint;
   }
 
   // if a floor / ceiling plane is on the wrong side of the view
@@ -1128,57 +928,6 @@ void R_StoreWallRange(const int start, const int stop)
     if (frontsector->ceilingheight <= viewz &&
         frontsector->ceilingpic != skyflatnum)   // below view plane
       markceiling = false;
-  }
-
-  // The original code compared values after shifting them right.
-  // The code above here makes judgements based on the comparison before shifting.
-  // In some cases (see: hexen floor waggles when the texture visibility is ~0),
-  //   the discrepancy would cause textures to be drawn with the wrong height.
-  {
-    dboolean low_greater_than_bottom = (worldlow > worldbottom);
-    dboolean high_less_than_top = (worldhigh < worldtop);
-
-    // calculate incremental stepping values for texture edges
-    worldtop >>= invhgtbits;
-    worldbottom >>= invhgtbits;
-
-    // [PN] Cache DDA correction constants once per wall range.
-    rw_worldtopcorr = ((int64_t)worldtop >> FRACBITS);
-    rw_worldbottomcorr = ((int64_t)worldbottom >> FRACBITS);
-    rw_worldhighcorr = rw_worldlowcorr = 0;
-
-    topstep = -FixedMul64((int64_t)rw_scalestep, (int64_t)worldtop); // [PN] WiggleFix
-    topfrac = ((int64_t)centeryfrac>>invhgtbits) - (((int64_t)worldtop*rw_scale)>>FRACBITS); // R_WiggleFix
-
-    bottomstep = -FixedMul64((int64_t)rw_scalestep, (int64_t)worldbottom); // [PN] WiggleFix
-    bottomfrac = ((int64_t)centeryfrac>>invhgtbits) - (((int64_t)worldbottom*rw_scale)>>FRACBITS); // R_WiggleFix
-
-    if (backsector)
-    {
-      worldhigh >>= invhgtbits;
-      worldlow >>= invhgtbits;
-
-      // [PN] WiggleFix:
-      have_pixhigh = false;
-      have_pixlow  = false;
-
-      if (high_less_than_top)
-      {
-        pixhigh = ((int64_t)centeryfrac>>invhgtbits) - (((int64_t)worldhigh*rw_scale)>>FRACBITS); // R_WiggleFix
-        // [PN] WiggleFix:
-        pixhighstep  = -FixedMul64((int64_t)rw_scalestep, (int64_t)worldhigh);
-        rw_worldhighcorr = ((int64_t)worldhigh >> FRACBITS);
-        have_pixhigh = true;
-      }
-      if (low_greater_than_bottom)
-      {
-        pixlow = ((int64_t)centeryfrac>>invhgtbits) - (((int64_t)worldlow*rw_scale)>>FRACBITS); // R_WiggleFix
-        // [PN] WiggleFix:
-        pixlowstep  = -FixedMul64((int64_t)rw_scalestep, (int64_t)worldlow);
-        rw_worldlowcorr = ((int64_t)worldlow >> FRACBITS);
-        have_pixlow = true;
-      }
-    }
   }
 
   // render it

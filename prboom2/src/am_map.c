@@ -4480,13 +4480,49 @@ static void AM_FlushGLMapLines(void)
   M_ArrayClear(&map_line_points);
 }
 
+void M_ChangeMapTextured(void)
+{
+  map_textured = dsda_IntConfig(dsda_config_map_textured);
+
+  if (in_game && gamestate == GS_LEVEL && V_IsOpenGLMode())
+  {
+    gld_ProcessTexturedMap();
+  }
+}
+
+void M_ChangeMapMultisamling(void)
+{
+  map_use_multisampling = dsda_IntConfig(dsda_config_map_use_multisamling);
+
+  if (!raven && map_use_multisampling && V_IsSoftwareMode())
+  {
+    V_InitFlexTranTable();
+  }
+}
+
+//
+// Automap Line Traces
+//
+
+typedef struct
+{
+  fixed_t x1, y1, x2, y2;
+  int when;
+} amlinetrace_t;
+
+#define MAXAMLINETRACES 64
+
+static amlinetrace_t amlinetraces[MAXAMLINETRACES] = {0};
+static unsigned int start_amlinetrace = 0;
+static unsigned int num_amlinetrace = 0;
+
 static void AM_drawLineTraces(void)
 {
-  for (unsigned short i = 0; i < NUMAMLINETRACES; i++)
+  for (unsigned int i = 0; i < num_amlinetrace; i++)
   {
-    amlinetrace_t *p = &amlinetraces[(cur_amlinetrace + i) % NUMAMLINETRACES];
+    amlinetrace_t *p = &amlinetraces[(start_amlinetrace+i) % MAXAMLINETRACES];
     int fade = (leveltime - p->when) << 1;
-    if (fade < 24 && (p->x1 != p->x2 || p->y1 != p->y2))
+    if (fade >= 0 && fade < 24 && (p->x1 != p->x2 || p->y1 != p->y2))
     {
       int color;
       mline_t pathline = {
@@ -4507,27 +4543,48 @@ static void AM_drawLineTraces(void)
       color = leveltime <= p->when + 1 ? 176 : 78 + fade;
       AM_drawMline(&pathline, color);
     }
+    else
+    {
+      // remove from array; could guarrantee that all traces to be removed
+      // are at the start since amlinetraces is non-decreasing in leveltime
+      start_amlinetrace += 1;
+      start_amlinetrace %= MAXAMLINETRACES;
+      num_amlinetrace--;
+      i--;
+    }
   }
 }
 
-void M_ChangeMapTextured(void)
+void AM_ResetLineTraces(void)
 {
-  map_textured = dsda_IntConfig(dsda_config_map_textured);
-
-  if (in_game && gamestate == GS_LEVEL && V_IsOpenGLMode())
-  {
-    gld_ProcessTexturedMap();
-  }
+  start_amlinetrace = 0;
+  num_amlinetrace = 0;
 }
 
-void M_ChangeMapMultisamling(void)
+amlinetrace_t *AM_addLineTrace(void)
 {
-  map_use_multisampling = dsda_IntConfig(dsda_config_map_use_multisamling);
-
-  if (!raven && map_use_multisampling && V_IsSoftwareMode())
-  {
-    V_InitFlexTranTable();
+  unsigned int next;
+  if (num_amlinetrace == MAXAMLINETRACES) {
+    // max reached, displace earliest trace
+    next = start_amlinetrace;
+    start_amlinetrace += 1;
+    start_amlinetrace %= MAXAMLINETRACES;
+  } else {
+    // expand to next free spot
+    next = (start_amlinetrace + num_amlinetrace) % MAXAMLINETRACES;
+    num_amlinetrace++;
   }
+  return amlinetraces + next;
+}
+
+void AM_DoLineTrace(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+{
+    amlinetrace_t *amlt = AM_addLineTrace();
+    amlt->x1 = x1;
+    amlt->x2 = x2;
+    amlt->y1 = y1;
+    amlt->y2 = y2;
+    amlt->when = leveltime;
 }
 
 //=============================================================================
