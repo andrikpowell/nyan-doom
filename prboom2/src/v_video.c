@@ -1231,7 +1231,7 @@ v_patchinfo_t V_GetShadowDrawInfo(int shadowtype, enum patch_translation_e flags
 
   shadow.shadow_offset = V_GetShadowOffset(shadowtype);
 
-  if (!shadowtype)
+  if (!shadowtype || !shadow.shadow_offset)
   {
     shadow.shadow_offset = 0;
     shadow.active = false;
