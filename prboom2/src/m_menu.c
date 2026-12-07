@@ -2435,6 +2435,9 @@ static dboolean M_DependantDisabled(const setup_menu_t* s)
 }
 
 int M_GetComplevel(void) {
+  if (doom_v11 || raven)
+    return doom_12_compatibility;
+
   if (dsda_Arg(dsda_arg_complevel)->found)
   {
     int level = dsda_CompatibilityLevel();
