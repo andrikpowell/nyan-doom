@@ -1386,7 +1386,7 @@ static void FUNC_V_DrawShaded(int x, int y, int width, int height, int shade)
 { 
   byte* dest;
   const byte *shademap;
-  int ix, iy;
+  int ix;
 
   if (!V_ClipToScreen(FG, &x, &y, &width, &height))
     return;
@@ -1395,10 +1395,30 @@ static void FUNC_V_DrawShaded(int x, int y, int width, int height, int shade)
 
   for (ix = x; ix < x + width; ++ix)
   {
+    int count = height;
     dest = screens[FG].data + y + ix * screens[FG].pitch;
 
-    for (iy = 0; iy < height; ++iy)
-      dest[iy] = shademap[dest[iy]];
+    // [AR] Unroll for more performance
+    while (count >= 8)
+    {
+      dest[0] = shademap[dest[0]];
+      dest[1] = shademap[dest[1]];
+      dest[2] = shademap[dest[2]];
+      dest[3] = shademap[dest[3]];
+      dest[4] = shademap[dest[4]];
+      dest[5] = shademap[dest[5]];
+      dest[6] = shademap[dest[6]];
+      dest[7] = shademap[dest[7]];
+
+      dest += 8;
+      count -= 8;
+    }
+
+    while (count--)
+    {
+      *dest = shademap[*dest];
+      ++dest;
+    }
   }
 }
 
