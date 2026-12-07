@@ -3541,11 +3541,11 @@ static int M_SetupSettingColor(const setup_menu_t *s, menu_flags_t flags)
 {
   int color = GetOptionColor(flags);
 
-  if (flags & (S_CRCHOICE | S_CRBLOOD))
+  if (flags & (S_CRITEM | S_CRCHOICE | S_CRBLOOD))
   {
     int value = M_SetupChoiceValue(s);
 
-    if (flags & S_CRCHOICE)
+    if (flags & (S_CRITEM | S_CRCHOICE))
       color = value;
     else if (value >= 0 && value < arrlen(blood_colors))
       color = blood_colors[value];
