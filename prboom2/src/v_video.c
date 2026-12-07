@@ -1414,7 +1414,7 @@ static void FUNC_V_DrawDithered(int x, int y, int width, int height)
     { 1, 1, 0, 1 }
   };
 
-  int ix, iy;
+  int ix;
   const int scale_w = 640;
   const int scale_h = 400;
   const int scale = MAX(1, MIN((SCREENWIDTH + scale_w / 2) / scale_w,
@@ -1426,10 +1426,27 @@ static void FUNC_V_DrawDithered(int x, int y, int width, int height)
   for (ix = x; ix < x + width; ++ix)
   {
     byte *dest = screens[FG].data + y + ix * screens[FG].pitch;
+    const int pattern_x = (ix / scale) % 4;
 
-    for (iy = y; iy < y + height; ++iy, ++dest)
-      if (dither_pattern[(iy / scale) % 2][(ix / scale) % 4])
-        *dest = playpal_darkest;
+    if (dither_pattern[0][pattern_x] && dither_pattern[1][pattern_x])
+    {
+      memset(dest, playpal_darkest, height);
+    }
+    else
+    {
+      int iy = y;
+
+      while (iy < y + height)
+      {
+        const int lines = MIN(scale - iy % scale, y + height - iy);
+
+        if (dither_pattern[(iy / scale) % 2][pattern_x])
+          memset(dest, playpal_darkest, lines);
+
+        dest += lines;
+        iy += lines;
+      }
+    }
   }
 }
 
