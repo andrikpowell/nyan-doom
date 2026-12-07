@@ -8,7 +8,7 @@
 
 ## Patch notes
 
-<!-- Set v1.6.4 as the milestone of this PR. -->
+<!-- Set v1.6.5 as the milestone of this PR. -->
 <!-- Write here the patch notes for this change. -->
 
 - Fixed every bug ever (@mycoolname)
