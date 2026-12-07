@@ -380,11 +380,12 @@ static int LimitToRange(int val, int min, int max)
 void TXT_UpdateScreenArea(int x, int y, int w, int h)
 {
     void *pixels;
+    int x_end, y_end;
     int pitch;
     SDL_LockTexture(texture, NULL, &pixels, &pitch);
 
-    int x_end = LimitToRange(x + w, 0, TXT_SCREEN_W);
-    int y_end = LimitToRange(y + h, 0, TXT_SCREEN_H);
+    x_end = LimitToRange(x + w, 0, TXT_SCREEN_W);
+    y_end = LimitToRange(y + h, 0, TXT_SCREEN_H);
 
     DrawHeader(pixels, pitch);
 

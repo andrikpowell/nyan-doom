@@ -796,16 +796,21 @@ static int V_StretchY(float y, const stretch_param_t *params)
 static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *params,
                               float scale, dboolean precise, dboolean stretch)
 {
+  int ix;
+  float ix_f;
   int scaled_offset;
   int subpixel_offset;
   float scaled_offset_f;
 
   if (!stretch)
-    return (int)ceilf(x + offset * scale);
+  {
+    scaled_offset_f = ceilf(x + offset * scale);
+    return (int)scaled_offset_f;
+  }
 
   // find the pixel for lookups (since they use ints)
-  float ix_f = floorf(x);
-  int ix = (int)ix_f;
+  ix_f = floorf(x);
+  ix = (int)ix_f;
 
   // Scale offset directly for precise / resized patches
   if (precise || scale != 1.0f)
@@ -823,16 +828,21 @@ static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *para
 static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *params,
                               float scale, dboolean precise, dboolean stretch)
 {
+  int iy;
+  float iy_f;
   int scaled_offset;
   int subpixel_offset;
   float scaled_offset_f;
 
   if (!stretch)
-    return (int)ceilf(y + offset * scale);
+  {
+    scaled_offset_f = ceilf(y + offset * scale);
+    return (int)scaled_offset_f;
+  }
 
   // find the pixel for lookups (since they use ints)
-  float iy_f = floorf(y);
-  int iy = (int)iy_f;
+  iy_f = floorf(y);
+  iy = (int)iy_f;
 
   // Scale offset directly for precise / resized patches
   if (precise || scale != 1.0f)
