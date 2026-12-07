@@ -295,7 +295,6 @@ void HU_DrawCrosshair(void)
     !crosshair_nam[hudadd_crosshair] ||
     crosshair.lump == -1 ||
     automap_full ||
-    menuactive ||
     dsda_Paused()
   )
   {
