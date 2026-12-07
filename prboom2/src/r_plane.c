@@ -48,6 +48,8 @@
 #include "config.h"
 #endif
 
+#include <math.h>
+
 #include "z_zone.h"  /* memory allocation wrappers -- killough */
 
 #include "doomstat.h"
