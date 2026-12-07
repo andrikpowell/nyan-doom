@@ -1509,6 +1509,10 @@ dsda_config_t dsda_config[dsda_config_count] = {
     "hudadd_crosshair_scale", dsda_config_hudadd_crosshair_scale,
     CONF_BOOL(0), NULL, NOT_STRICT, HU_InitCrosshair
   },
+  [dsda_config_hudadd_crosshair_size] = {
+    "hudadd_crosshair_size", dsda_config_hudadd_crosshair_size,
+    dsda_config_int, 10, 200, { 100 }, NULL, NOT_STRICT, HU_InitCrosshair
+  },
   [dsda_config_hudadd_crosshair_health] = {
     "hudadd_crosshair_health", dsda_config_hudadd_crosshair_health,
     CONF_BOOL(0), NULL, NOT_STRICT, HU_InitCrosshair

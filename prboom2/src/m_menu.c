@@ -6494,15 +6494,21 @@ setup_menu_t* crosshair_settings[] =
 static const char *crosshair_str[] =
   { "none", "cross", "angle", "dot", "small", "slim", "tiny", "big", "fancy 1", "fancy 2", NULL };
 
-#define HUD_X 245
+#define HUD_X 215
 
 #define CROSSHAIR_ON  0, empty_list, EXCLUDE(dsda_config_hudadd_crosshair, 0)
+
+DEPEND_LIST(crosshair_size_list,
+  EXC(dsda_config_hudadd_crosshair, 0),
+  DEP(dsda_config_hudadd_crosshair_scale, true)
+);
 
 setup_menu_t display_crosshair_settings[] =
 {
   { "Enable Crosshair", S_CHOICE, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair, 0, crosshair_str },
   { "Scale Crosshair", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_scale, CROSSHAIR_ON },
-  { "Change Color By Player Health", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_health, CROSSHAIR_ON },
+  { "Crosshair Size", S_THERMO | S_THERMO_MED | S_PERC, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_size, 0, empty_list, DEPEND_MULTI(crosshair_size_list), .thermo_step = 10 },
+  { "Change Color By Player HP", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_health, CROSSHAIR_ON },
   { "Change Color On Target", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_target, CROSSHAIR_ON },
   { "Lock Crosshair On Target", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_lock_target, CROSSHAIR_ON },
   { "Default Color", S_CHOICE | S_CRITEM, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_color, 0, color_list, EXCLUDE(dsda_config_hudadd_crosshair, 0) },

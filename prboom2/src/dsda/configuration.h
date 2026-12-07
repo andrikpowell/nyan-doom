@@ -350,6 +350,7 @@ enum {
   dsda_config_hudadd_secretarea,
   dsda_config_hudadd_demoprogressbar,
   dsda_config_hudadd_crosshair_scale,
+  dsda_config_hudadd_crosshair_size,
   dsda_config_hudadd_crosshair_health,
   dsda_config_hudadd_crosshair_target,
   dsda_config_hudadd_crosshair_lock_target,

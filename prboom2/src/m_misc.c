@@ -400,6 +400,7 @@ cfg_def_t cfg_defs[] =
   MIGRATED_SETTING(dsda_config_hudadd_demoprogressbar),
   MIGRATED_SETTING(dsda_config_hudadd_crosshair),
   MIGRATED_SETTING(dsda_config_hudadd_crosshair_scale),
+  MIGRATED_SETTING(dsda_config_hudadd_crosshair_size),
   MIGRATED_SETTING(dsda_config_hudadd_crosshair_color),
   MIGRATED_SETTING(dsda_config_hudadd_crosshair_health),
   MIGRATED_SETTING(dsda_config_hudadd_crosshair_target),
