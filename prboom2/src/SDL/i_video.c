@@ -96,7 +96,7 @@ static SDL_Cursor* cursors[2] = {NULL, NULL};
 dboolean window_focused;
 
 // Window resize state.
-static void ApplyWindowResize(SDL_Event *resize_event);
+static void ApplyWindowResize(void);
 
 static void ActivateMouse(void);
 static void DeactivateMouse(void);
@@ -446,7 +446,7 @@ static void I_GetEvent(void)
             break;
           case SDL_EVENT_WINDOW_RESIZED:
           case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            ApplyWindowResize(Event);
+            ApplyWindowResize();
             break;
           }
         }
@@ -631,8 +631,7 @@ void I_ShowWindow(void)
   SDL_SyncWindow(sdl_window);
 
   // Update viewport after showing window
-  I_SetWindowRect();
-  I_SetViewportRect();
+  ApplyWindowResize();
   show_window = false;
 }
 
@@ -1785,7 +1784,7 @@ void UpdateGrab(void)
   currently_grabbed = grab;
 }
 
-static void ApplyWindowResize(SDL_Event *resize_event)
+static void ApplyWindowResize(void)
 {
   I_SetWindowRect();
   I_SetViewportRect();
