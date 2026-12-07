@@ -758,9 +758,15 @@ static void R_DoDrawPlane(visplane_t *pl)
 
         if (patch)
         {
+          int base_fov = dsda_IntConfig(dsda_config_render_fov);
           dcvars.texheight = patch->height;
           dcvars.texturemid = 200 << FRACBITS;
           dcvars.iscale = (200 << FRACBITS) / SCREENHEIGHT;
+
+          // Heretic sky follows zoom ratio
+          if (render_fov_current != base_fov)
+            dcvars.iscale = (fixed_t)(dcvars.iscale * tan(DEG2RAD(render_fov_current) / 2.0) / tan(DEG2RAD(base_fov) / 2.0));
+
           base_iscale = dcvars.iscale;
 
           for (x = pl->minx; (dcvars.x = x) <= pl->maxx; x++)
