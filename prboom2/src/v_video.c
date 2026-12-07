@@ -793,11 +793,15 @@ static int V_StretchY(float y, const stretch_param_t *params)
 //
 //
 
-static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *params, float scale, dboolean precise)
+static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *params,
+                              float scale, dboolean precise, dboolean stretch)
 {
   int scaled_offset;
   int subpixel_offset;
   float scaled_offset_f;
+
+  if (!stretch)
+    return (int)ceilf(x + offset * scale);
 
   // find the pixel for lookups (since they use ints)
   float ix_f = floorf(x);
@@ -816,11 +820,15 @@ static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *para
   return V_StretchX(ix + offset, params) + subpixel_offset;
 }
 
-static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *params, float scale, dboolean precise)
+static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *params,
+                              float scale, dboolean precise, dboolean stretch)
 {
   int scaled_offset;
   int subpixel_offset;
   float scaled_offset_f;
+
+  if (!stretch)
+    return (int)ceilf(y + offset * scale);
 
   // find the pixel for lookups (since they use ints)
   float iy_f = floorf(y);
@@ -841,23 +849,26 @@ static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *para
 
 static patch_crop_t V_GetPatchStretchCrop(float x, float y, const rpatch_t *patch,
         patch_cropf_t crop, float scale, dboolean precise,
-        stretch_param_t *params, enum patch_translation_e flags)
+        stretch_param_t *params, enum patch_translation_e flags, dboolean stretch)
 {
   patch_crop_t crop_stretch;
   int crop_deltay1 = params->deltay1;
 
-  crop_stretch.top    = V_GetStretchPatchY(y, (float)crop.top, params, scale, precise);
-  crop_stretch.bottom = V_GetStretchPatchY(y, (float)(patch->height - crop.bottom), params, scale, precise);
-  crop_stretch.left   = V_GetStretchPatchX(x, (float)crop.left, params, scale, precise);
-  crop_stretch.right  = V_GetStretchPatchX(x, (float)(patch->width - crop.right), params, scale, precise);
+  crop_stretch.top    = V_GetStretchPatchY(y, (float)crop.top, params, scale, precise, stretch);
+  crop_stretch.bottom = V_GetStretchPatchY(y, (float)(patch->height - crop.bottom), params, scale, precise, stretch);
+  crop_stretch.left   = V_GetStretchPatchX(x, (float)crop.left, params, scale, precise, stretch);
+  crop_stretch.right  = V_GetStretchPatchX(x, (float)(patch->width - crop.right), params, scale, precise, stretch);
 
   if (TOP_ALIGNMENT(flags & VPT_STRETCH_MASK))
     crop_deltay1 += global_patch_top_offset;
 
-  crop_stretch.left   += params->deltax1;
-  crop_stretch.right  += params->deltax2;
-  crop_stretch.top    += crop_deltay1;
-  crop_stretch.bottom += crop_deltay1;
+  if (stretch)
+  {
+    crop_stretch.left   += params->deltax1;
+    crop_stretch.right  += params->deltax2;
+    crop_stretch.top    += crop_deltay1;
+    crop_stretch.bottom += crop_deltay1;
+  }
 
   return crop_stretch;
 }
@@ -876,6 +887,7 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
     int   fuzzheight = 1;
     int   DXI, DYI;
     int   deltay1;
+    dboolean stretch = flags & VPT_STRETCH_MASK;
     R_DrawColumn_f colfunc;
     draw_column_vars_t dcvars;
     draw_vars_t olddrawvars = drawvars;
@@ -933,25 +945,28 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
       colfunc = R_GetDrawColumnFunc(RDC_PIPELINE_STANDARD, RDRAW_FILTER_NONE);
     }
 
-    DXI = MAX(1, (int)lroundf(params->video->xstep / scale));
-    DYI = MAX(1, (int)lroundf(params->video->ystep / scale));
+    DXI = MAX(1, (int)lroundf((stretch ? params->video->xstep : FRACUNIT) / scale));
+    DYI = MAX(1, (int)lroundf((stretch ? params->video->ystep : FRACUNIT) / scale));
 
     // Convert crop into stretched screen-space
-    dcvars.crop = V_GetPatchStretchCrop(fx, fy, patch, crop, scale, precise, params, flags);
+    dcvars.crop = V_GetPatchStretchCrop(fx, fy, patch, crop, scale, precise, params, flags, stretch);
 
     // Get full patch bounds for source stepping
-    top     = V_GetStretchPatchY(fy, 0.0f, params, scale, precise);
-    bottom  = V_GetStretchPatchY(fy, (float)patch->height, params, scale, precise) - 1;
-    left    = V_GetStretchPatchX(fx, 0.0f, params, scale, precise);
-    right   = V_GetStretchPatchX(fx, (float)patch->width, params, scale, precise) - 1;
+    top     = V_GetStretchPatchY(fy, 0.0f, params, scale, precise, stretch);
+    bottom  = V_GetStretchPatchY(fy, (float)patch->height, params, scale, precise, stretch) - 1;
+    left    = V_GetStretchPatchX(fx, 0.0f, params, scale, precise, stretch);
+    right   = V_GetStretchPatchX(fx, (float)patch->width, params, scale, precise, stretch) - 1;
 
-    deltay1 = params->deltay1;
+    deltay1 = stretch ? params->deltay1 : 0;
 
     if (TOP_ALIGNMENT(flags & VPT_STRETCH_MASK))
       deltay1 += global_patch_top_offset;
 
-    left   += params->deltax1;
-    right  += params->deltax2;
+    if (stretch)
+    {
+      left   += params->deltax1;
+      right  += params->deltax2;
+    }
     top    += deltay1;
     bottom += deltay1;
 
@@ -1011,8 +1026,8 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
         // This is more precise over the old int method
         else
         {
-          dcvars.yl = V_GetStretchPatchY(fy, (float)post->topdelta, params, scale, precise) + deltay1;
-          dcvars.yh = V_GetStretchPatchY(fy, (float)(post->topdelta + post->length), params, scale, precise) - 1 + deltay1;
+          dcvars.yl = V_GetStretchPatchY(fy, (float)post->topdelta, params, scale, precise, stretch) + deltay1;
+          dcvars.yh = V_GetStretchPatchY(fy, (float)(post->topdelta + post->length), params, scale, precise, stretch) - 1 + deltay1;
         }
         dcvars.edgeslope = post->slope;
 
