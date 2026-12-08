@@ -1793,6 +1793,7 @@ static void ApplyWindowResize(void)
     return;
 
   dsda_GLSetRenderViewportParams();
+  dsda_GLSetRenderViewport();
 }
 
 void I_SetWindowRect()
