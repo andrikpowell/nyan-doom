@@ -1337,6 +1337,12 @@ void I_UpdateVideoMode(void)
     I_InitScreenResolution();
     reuse_window = (was_opengl == V_IsOpenGLMode());
 
+#ifdef __APPLE__
+    // [AR] Look macOS doesn't like reusing the window :/
+    // Let's just force macOS to always recreate the window
+    reuse_window = false;
+#endif
+
     // [AR] Fix fullscreen option not applying on first change
     if (reuse_window && !desired_fullscreen && (SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_FULLSCREEN))
     {
@@ -1414,15 +1420,7 @@ void I_UpdateVideoMode(void)
     // [AR] Force a resize on windowed mode and not fullscreen
     // MacOS needs this for fullscreen to fit correctly
     if (!desired_fullscreen)
-    {
-      if (SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_MAXIMIZED)
-      {
-        SDL_RestoreWindow(sdl_window);
-        SDL_SyncWindow(sdl_window);
-      }
-
       SDL_SetWindowSize(sdl_window, window_w, window_h);
-    }
   }
   else
   {
