@@ -1540,7 +1540,7 @@ void V_UpdateStbarColor(void)
   D_MustFillBackScreen();
 }
 
-void V_SetPlayPal(int playpal_i)
+static void V_ApplyPlayPal(int playpal_i)
 {
   dsda_SetPlayPal(playpal_i);
   R_UpdatePlayPal();
@@ -1550,6 +1550,11 @@ void V_SetPlayPal(int playpal_i)
   V_UpdateColormaps();        // Update overlay / gray invuln
   dsda_RefreshTranMaps();     // Update shadows / translucency
   V_UpdateStbarColor();       // Update stbar background color
+}
+
+void V_SetPlayPal(int playpal_i)
+{
+  V_ApplyPlayPal(playpal_i);
 
   if (V_IsOpenGLMode())
   {
@@ -1559,7 +1564,9 @@ void V_SetPlayPal(int playpal_i)
 
 void V_InitPlayPal(void)
 {
-  V_SetPlayPal(playpal_default);
+  V_ApplyPlayPal(playpal_default);
+
+  // Don't flush textures before OpenGL is ready (fix macOS crash)
 }
 
 const byte *dynamic_palette;
