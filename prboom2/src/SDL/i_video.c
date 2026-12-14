@@ -1390,7 +1390,10 @@ void I_UpdateVideoMode(void)
   // [AR] Let SDL determine the fullscreen "draw area"
   // This addresses macOS fullscreen Spaces and "notch" screens
   if (desired_fullscreen)
+  {
     init_flags |= SDL_WINDOW_FULLSCREEN;
+    init_flags &= ~SDL_WINDOW_HIDDEN;
+  }
 
   x = SDL_WINDOWPOS_CENTERED_DISPLAY(sdl_video_display_id);
   y = SDL_WINDOWPOS_CENTERED_DISPLAY(sdl_video_display_id);
@@ -1614,7 +1617,7 @@ void I_UpdateVideoMode(void)
   src_rect.w = V_IsSoftwareMode() ? SCREENHEIGHT : SCREENWIDTH;
   src_rect.h = V_IsSoftwareMode() ? SCREENWIDTH  : SCREENHEIGHT;
 
-  if (!reuse_window)
+  if (!reuse_window && (SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_HIDDEN))
     show_window = true;
 }
 
