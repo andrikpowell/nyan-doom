@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 #include "doomstat.h"
+#include "am_map.h"
 #include "p_tick.h"
 #include "p_setup.h"
 #include "p_spec.h"
@@ -1946,14 +1947,53 @@ static void UnarchiveStats(void)
     SV_Read(&hub_mapstats[gamemap], sizeof(hub_mapstats[gamemap]));
 }
 
+static void ArchiveMapMarkers(void)
+{
+    int i;
+
+    SV_WriteLong(markpointnum);
+
+    for (i = 0; i < markpointnum; ++i)
+    {
+        SV_WriteLong(markpoints[i].x);
+        SV_WriteLong(markpoints[i].y);
+    }
+}
+
+static void UnarchiveMapMarkers(void)
+{
+    int i;
+
+    markpointnum = SV_ReadLong();
+
+    if (markpointnum)
+    {
+        while (markpointnum >= markpointnum_max)
+        {
+            markpoints = Z_Realloc(markpoints,
+                                   (markpointnum_max = markpointnum_max ?
+                                    markpointnum_max * 2 : 16) * sizeof(*markpoints));
+        }
+
+        for (i = 0; i < markpointnum; ++i)
+        {
+            markpoints[i].x = SV_ReadLong();
+            markpoints[i].y = SV_ReadLong();
+            AM_setMarkParams(i);
+        }
+    }
+}
+
 static void dsda_ArchiveExtra(void)
 {
     ArchiveStats(); // save stats per map
+    ArchiveMapMarkers();
 }
 
 static void dsda_UnarchiveExtra(void)
 {
     UnarchiveStats(); // load stats per map
+    UnarchiveMapMarkers();
 }
 
 void SV_SaveMap(void)
