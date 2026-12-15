@@ -26,6 +26,7 @@
 #define MENU_MOUSE_MAIN_Y_PAD  2
 #define MENU_MOUSE_SETUP_X_PAD 3
 #define MENU_MOUSE_SETUP_Y_PAD 2
+#define MENU_MOUSE_THRESHOLD   2
 
 typedef struct
 {
@@ -43,6 +44,9 @@ static int menu_mouse_drag_setup = -1;
 static int menu_mouse_drag_main = -1;
 static int menu_mouse_hover_main = -1;
 static int menu_mouse_hover_tab = -1;
+static int menu_mouse_origin_x = BASE_WIDTH / 2;
+static int menu_mouse_origin_y = MENU_MOUSE_HEIGHT / 2;
+static dboolean menu_mouse_motion_active;
 
 static dboolean M_MouseSoundSliderAtPointer(int *index);
 
@@ -91,6 +95,48 @@ static void M_MouseResetButtons(void)
   menu_mouse_buttons = 0;
   menu_mouse_drag_setup = -1;
   menu_mouse_drag_main = -1;
+  menu_mouse_origin_x = menu_mouse_x;
+  menu_mouse_origin_y = menu_mouse_y;
+  menu_mouse_motion_active = false;
+}
+
+static void M_MouseMotionReset(void)
+{
+  menu_mouse_origin_x = menu_mouse_x;
+  menu_mouse_origin_y = menu_mouse_y;
+  menu_mouse_motion_active = false;
+}
+
+static dboolean M_MouseMotionActivated(void)
+{
+  int delta_x;
+  int delta_y;
+
+  if (menu_mouse_motion_active)
+    return true;
+
+  delta_x = menu_mouse_x - menu_mouse_origin_x;
+  delta_y = menu_mouse_y - menu_mouse_origin_y;
+
+  // [AR] Ignore micro mouse movements
+  if (delta_x * delta_x + delta_y * delta_y < MENU_MOUSE_THRESHOLD * MENU_MOUSE_THRESHOLD)
+    return false;
+
+  menu_mouse_motion_active = true;
+
+  return true;
+}
+
+static dboolean M_MouseMotionTrack(event_t *ev)
+{
+  if (ev->type == ev_mousemotion)
+    return M_MouseMotionActivated();
+
+  menu_mouse_origin_x = menu_mouse_x;
+  menu_mouse_origin_y = menu_mouse_y;
+  menu_mouse_motion_active = true;
+
+  return true;
 }
 
 static void M_MouseSetLogicalPosition(int x, int y)
@@ -1217,6 +1263,7 @@ static dboolean M_MouseWheelResponder(event_t *ev, int action)
   if (M_MouseBindingCaptureActive())
     return false;
 
+  menu_mouse_motion_active = true;
   M_MouseReadPosition();
   M_MouseClearMainHover();
   M_MouseClearTabHover();
@@ -1425,6 +1472,9 @@ static dboolean M_MouseResponder(event_t *ev)
     return false;
 
   M_MouseReadPosition();
+
+  if (!M_MouseMotionTrack(ev))
+    return true;
 
   if (setup_active && !setup_select)
     M_MouseBeginSetupNavigation();

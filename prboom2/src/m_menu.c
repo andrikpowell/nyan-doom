@@ -9802,6 +9802,7 @@ dboolean M_Responder(event_t* ev) {
     if (setup_active)
       menu_mouse_setup_scroll = KEYBOARD_NAV;
 
+    M_MouseMotionReset();
     M_MouseClearMainHover();
     M_MouseClearTabHover();
   }
