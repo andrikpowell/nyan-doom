@@ -1364,6 +1364,32 @@ static void R_RenderBSPNodes(void)
   }
 }
 
+// Based on Nugget Doom, but with improved performance
+static void R_ApplyFlipLevelPostProcess(void)
+{
+  int x, y;
+  const int pitch = drawvars.pitch;
+  byte temp[1024];
+
+  byte *left = drawvars.topleft;
+  byte *right = left + (viewwidth - 1) * pitch;
+
+  for (x = 0; x < viewwidth / 2; ++x)
+  {
+    for (y = 0; y < viewheight; y += sizeof(temp))
+    {
+      int count = MIN(viewheight - y, (int)sizeof(temp));
+
+      memcpy(temp, left + y, count);
+      memcpy(left + y, right + y, count);
+      memcpy(right + y, temp, count);
+    }
+
+    left += pitch;
+    right -= pitch;
+  }
+}
+
 //
 // R_RenderView
 //
@@ -1389,6 +1415,12 @@ void R_RenderPlayerView (player_t* player)
   DSDA_ADD_CONTEXT(sf_init_scene);
   R_InitDrawScene();
   DSDA_REMOVE_CONTEXT(sf_init_scene);
+
+  // Fix HOMs showing non-flipped levels (Minor performance hit)
+  if (V_IsSoftwareMode()) {
+    if (dsda_FlipLevels())
+      R_ApplyFlipLevelPostProcess();
+  }
 
   FakeNetUpdate();
 
@@ -1419,6 +1451,14 @@ void R_RenderPlayerView (player_t* player)
     DSDA_ADD_CONTEXT(sf_draw_masked);
     R_DrawMasked ();
     DSDA_REMOVE_CONTEXT(sf_draw_masked);
+  }
+
+  if (V_IsSoftwareMode()) {
+    if (dsda_FlipLevels())
+    {
+      R_ApplyFlipLevelPostProcess();
+      R_DrawPlayerSprites(); // Draw psprites after flipped levels
+    }
   }
 
   FakeNetUpdate();

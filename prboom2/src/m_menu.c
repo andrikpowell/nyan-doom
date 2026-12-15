@@ -5842,6 +5842,7 @@ setup_menu_t display_nyan_settings[] = {
   { "Fuzz Scale at Distance", S_CHOICE | S_NYAN, m_conf, g_doom, G_X, dsda_config_fuzzscale, 0, fuzz_scale_list, DEPEND(dsda_config_videomode, SOFTWARE_MODE) },
   { "Enhanced Lite Amp Effect", S_YESNO | S_NYAN, m_conf, g_doom, G_X, dsda_config_enhanced_liteamp },
   { "Flashing Item Bonuses", S_YESNO | S_NYAN, m_conf, g_doom, G_X, nyan_config_item_bonus_flash },
+  { "Flip Levels", S_YESNO | S_NYAN, m_conf, g_all, G_X, nyan_config_flip_levels },
   EMPTY_LINE_ADV(g_doom),
   { "Colored Blood", S_CHOICE | S_NYAN, m_conf, g_doom, G_X, nyan_config_colored_blood, 0, colored_blood_list },
   FUNC_EXCLUDE("Customize", S_NYAN, g_doom, G_X, M_Sub_ColoredBlood, nyan_config_colored_blood, false),

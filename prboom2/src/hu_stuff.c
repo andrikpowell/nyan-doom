@@ -209,6 +209,11 @@ void SetCrosshairTarget(void)
       int top, bottom, h;
       stretch_param_t *params = dsda_StretchParams(crosshair.flags);
 
+      if (dsda_FlipLevels())
+      {
+        winx = 2 * viewwindowx + viewwidth - winx;
+      }
+
       if (V_IsSoftwareMode())
       {
         winy += (float)(viewheight/2 - centery);

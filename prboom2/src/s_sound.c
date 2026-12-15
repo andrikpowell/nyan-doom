@@ -997,6 +997,7 @@ int S_AdjustSoundParams(mobj_t *listener, mobj_t *source, channel_t *channel, sf
   fixed_t adx, ady;
   ufixed_t approx_dist;
   angle_t angle;
+  fixed_t stereo_swing;
 
   //jff 1/22/98 return if sound is not enabled
   if (nosfxparm)
@@ -1038,7 +1039,8 @@ int S_AdjustSoundParams(mobj_t *listener, mobj_t *source, channel_t *channel, sf
   angle >>= ANGLETOFINESHIFT;
 
   // stereo separation
-  params->separation = 128 - (FixedMul(S_STEREO_SWING, finesine[angle]) >> FRACBITS);
+  stereo_swing = dsda_FlipLevels() ? -S_STEREO_SWING : S_STEREO_SWING;
+  params->separation = 128 - (FixedMul(stereo_swing, finesine[angle]) >> FRACBITS);
 
   // volume calculation
   if (raven)
@@ -1395,6 +1397,7 @@ static void Raven_S_StartSoundAtVolume(void *_origin, int sound_id, int volume, 
   angle_t angle;
   fixed_t absx;
   fixed_t absy;
+  fixed_t stereo_swing;
 
   origin = (mobj_t *)_origin;
   listener = GetSoundListener();
@@ -1458,7 +1461,8 @@ static void Raven_S_StartSoundAtVolume(void *_origin, int sound_id, int volume, 
     angle >>= ANGLETOFINESHIFT;
 
     // stereo separation
-    params.separation = 128 - (FixedMul(S_STEREO_SWING,finesine[angle])>>FRACBITS);
+    stereo_swing = dsda_FlipLevels() ? -S_STEREO_SWING : S_STEREO_SWING;
+    params.separation = 128 - (FixedMul(stereo_swing,finesine[angle])>>FRACBITS);
   }
 
   if (!hexen || sfx->pitch)

@@ -559,7 +559,7 @@ static void ST_EnemyDamageFace()
 
       if (badguyangle < ANG45)  // head-on
         st_faceindex = ST_RAMPAGEOFFSET;
-      else if (right)     // turn face right
+      else if (right ^ dsda_FlipLevels()) // turn face right
         st_faceindex = ST_TURNOFFSET;
       else                // turn face left
         st_faceindex = ST_TURNOFFSET + 1;

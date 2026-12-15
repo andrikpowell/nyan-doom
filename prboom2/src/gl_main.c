@@ -1529,14 +1529,19 @@ void gld_StartDrawScene(void)
 
 void gld_EndDrawScene(void)
 {
+  const dboolean flip_scene = dsda_FlipLevels() && SceneInTexture;
+
   glDisable(GL_POLYGON_SMOOTH);
 
   glViewport(0, 0, SCREENWIDTH, SCREENHEIGHT);
   gld_Set2DMode();
 
-  glsl_PushMainShader();
-  R_DrawPlayerSprites();
-  glsl_PopMainShader();
+  if (!flip_scene)
+  {
+    glsl_PushMainShader();
+    R_DrawPlayerSprites();
+    glsl_PopMainShader();
+  }
 
   // e6y
   // Effect of invulnerability uses a colormap instead of hard-coding now
@@ -1546,6 +1551,11 @@ void gld_EndDrawScene(void)
   // Vortex: Black and white effect
   if (SceneInTexture)
   {
+    const float fU1 = flip_scene ? 1.0f : 0.0f;
+    const float fU2 = flip_scene ? 0.0f : 1.0f;
+    const float fV1 = 1.0f;
+    const float fV2 = 0.0f;
+
     // Vortex: Restore original RT
     GLEXT_glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);
 
@@ -1561,17 +1571,25 @@ void gld_EndDrawScene(void)
     dsda_GLSetRenderSceneScissor();
     glBegin(GL_TRIANGLE_STRIP);
     {
-      glTexCoord2f(0.0f, 1.0f); glVertex2f(0.0f, 0.0f);
-      glTexCoord2f(0.0f, 0.0f); glVertex2f(0.0f, (float)renderer_rect.h);
-      glTexCoord2f(1.0f, 1.0f); glVertex2f((float)renderer_rect.w, 0.0f);
-      glTexCoord2f(1.0f, 0.0f); glVertex2f((float)renderer_rect.w, (float)renderer_rect.h);
+      glTexCoord2f(fU1, fV1); glVertex2f(0.0f, 0.0f);
+      glTexCoord2f(fU1, fV2); glVertex2f(0.0f, (float)renderer_rect.h);
+      glTexCoord2f(fU2, fV1); glVertex2f((float)renderer_rect.w, 0.0f);
+      glTexCoord2f(fU2, fV2); glVertex2f((float)renderer_rect.w, (float)renderer_rect.h);
     }
     glEnd();
 
+    gld_Set2DMode();
+
+    // Draw psprites after level flip
+    if (flip_scene)
+    {
+      glsl_PushMainShader();
+      R_DrawPlayerSprites();
+      glsl_PopMainShader();
+    }
+
     // elim - Set the scissor back to the full viewport so post-scene draws can happen (ie StatusBar)
     dsda_GLSetRenderViewportScissor();
-
-    gld_Set2DMode();
 
     glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
   }
@@ -2732,13 +2750,14 @@ void gld_ProjectSprite(mobj_t* thing, int lightlevel)
     // choose a different rotation based on player view
     angle_t rot;
     angle_t ang = R_PointToAngle2(viewx, viewy, fx, fy);
+    angle_t frame_ang = dsda_FlipLevels() ? (thing->angle - ang) : (ang - thing->angle);
     if (sprframe->lump[0] == sprframe->lump[1])
     {
-      rot = (ang - thing->angle + (angle_t)(ANG45/2)*9) >> 28;
+      rot = (frame_ang + (angle_t)(ANG45/2)*9) >> 28;
     }
     else
     {
-      rot = (ang - thing->angle + (angle_t)(ANG45 / 2) * 9 -
+      rot = (frame_ang + (angle_t)(ANG45 / 2) * 9 -
         (angle_t)(ANG180 / 16)) >> 28;
     }
     lump = sprframe->lump[rot];
@@ -2763,6 +2782,9 @@ void gld_ProjectSprite(mobj_t* thing, int lightlevel)
   {
     flip = !flip;
   }
+
+  if (dsda_FlipLevels() && SceneInTexture)
+    flip = !flip;
 
   // killough 4/9/98: clip things which are out of view due to height
   if(!mlook)
@@ -2816,8 +2838,16 @@ void gld_ProjectSprite(mobj_t* thing, int lightlevel)
   sprite.y = (float)fz / MAP_SCALE;
   sprite.z = (float)fy / MAP_SCALE;
 
-  sprite.x2 = (float)patch->leftoffset / MAP_COEFF;
-  sprite.x1 = sprite.x2 - ((float)patch->width / MAP_COEFF);
+  if (flip)
+  {
+    sprite.x1 = -(float)patch->leftoffset / MAP_COEFF;
+    sprite.x2 = (float)(patch->width - patch->leftoffset) / MAP_COEFF;
+  }
+  else
+  {
+    sprite.x2 = (float)patch->leftoffset / MAP_COEFF;
+    sprite.x1 = sprite.x2 - ((float)patch->width / MAP_COEFF);
+  }
   sprite.y1 = (float)patch->topoffset / MAP_COEFF;
   sprite.y2 = sprite.y1 - ((float)patch->height / MAP_COEFF);
 

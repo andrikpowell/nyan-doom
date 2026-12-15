@@ -588,7 +588,8 @@ static void G_PrepTiccmd(void)
   {
     if (mousex)
     {
-      localview.rawangle -= G_CalcMouseAngle(mousex);
+      const double mouseangle = G_CalcMouseAngle(mousex);
+      localview.rawangle += dsda_FlipLevels() ? mouseangle : -mouseangle;
       cmd->angleturn = G_CarryAngle(localview.rawangle);
       mousex = 0;
     }
@@ -1218,6 +1219,9 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     angle -= analog_look_x;
   }
 
+  if (dsda_FlipLevels())
+    angle = -angle;
+
   if (angle)
   {
     const signed short old_angleturn = cmd->angleturn;
@@ -1228,6 +1232,9 @@ void G_BuildTiccmd(ticcmd_t* cmd)
   }
 
   G_ConvertAnalogMotion(speed, &forward, &side);
+
+  if (dsda_FlipLevels())
+    side = -side;
 
   if (!walkcamera.type || menuactive) //e6y
   {
@@ -4554,15 +4561,21 @@ void P_WalkTicker()
   if (dsda_IntConfig(dsda_config_vertmouse))
     forward += G_CarryVert(G_CalcMouseVert(mousey));
 
+  if (dsda_FlipLevels())
+    angturn = -angturn;
+
   if (strafe)
     side += G_CarrySide(G_CalcMouseSide(mousex));
   else
     angturn += CarryAngleTic_Full(localview.rawangle);
 
   if (analog_look_angle)
-    angturn -= analog_look_x;
+    angturn += dsda_FlipLevels() ? analog_look_x : -analog_look_x;
 
   G_ConvertAnalogMotion(speed, &forward, &side);
+
+  if (dsda_FlipLevels())
+    side = -side;
 
   walkcamera.angle += ((angturn / 8) << ANGLETOFINESHIFT);
   if (dsda_FreeAim() || P_WalkCameraFreeAim())

@@ -563,6 +563,11 @@ dboolean dsda_AllowMirroredCorpses(void) {
   return dsda_IntConfig(nyan_config_flip_corpses) && !demorecording;
 }
 
+dboolean dsda_FlipLevels(void) {
+  // Allow for demo playback, cuz it's fun :P
+  return !demorecording && dsda_IntConfig(nyan_config_flip_levels);
+}
+
 dboolean dsda_PowerupHideTimes(void) {
   return dsda_IntConfig(nyan_config_ex_timer_hide_duration) || demorecording || dsda_StrictMode();
 }

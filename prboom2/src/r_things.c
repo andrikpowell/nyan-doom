@@ -812,13 +812,14 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
       // choose a different rotation based on player view
       angle_t rot;
       angle_t ang = R_PointToAngle2(viewx, viewy, fx, fy);
+      angle_t frame_ang = dsda_FlipLevels() ? thing->angle - ang : ang - thing->angle;
       if (sprframe->lump[0] == sprframe->lump[1])
       {
-        rot = (ang - thing->angle + (angle_t)(ANG45/2)*9) >> 28;
+        rot = (frame_ang + (angle_t)(ANG45/2)*9) >> 28;
       }
       else
       {
-        rot = (ang - thing->angle + (angle_t)(ANG45 / 2) * 9 -
+        rot = (frame_ang + (angle_t)(ANG45 / 2) * 9 -
           (angle_t)(ANG180 / 16)) >> 28;
       }
       lump = sprframe->lump[rot];
@@ -839,6 +840,9 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
     {
       flip = !flip;
     }
+
+    if (dsda_FlipLevels())
+      flip = !flip;
 
   {
     const rpatch_t* patch = R_PatchByNum(lump+firstspritelump);
@@ -1949,5 +1953,7 @@ void R_DrawMasked(void)
       R_RenderMaskedSegRange(ds, ds->x1, ds->x2);
 
   // draw the psprites on top of everything
-  R_DrawPlayerSprites ();
+  // draw psprites later if flipped levels
+  if (!dsda_FlipLevels())
+    R_DrawPlayerSprites ();
 }

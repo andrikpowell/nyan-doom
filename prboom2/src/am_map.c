@@ -539,6 +539,16 @@ am_frame_t am_frame;
 array_t map_lines;
 array_t map_line_points;
 
+static int AM_FlipX(int x)
+{
+  return (f_x * 2) + (f_w - 1) - x;
+}
+
+static float AM_FlipXFloat(float x)
+{
+  return (float)((f_x * 2) + (f_w - 1)) - x;
+}
+
 static void AM_rotate(fixed_t* x,  fixed_t* y, angle_t a);
 static void AM_rotatePoint(mpoint_t *p);
 static void AM_drawMline(mline_t* ml, int color);
@@ -873,6 +883,9 @@ static void AM_AddMousePan(float x, float y)
   dy = CLAMP(dy, (double)INT_MIN / FRACUNIT, (double)INT_MAX / FRACUNIT);
   panx = FixedMul((fixed_t)lround(dx * FRACUNIT), scale_ftom);
   pany = FixedMul((fixed_t)lround(dy * FRACUNIT), scale_ftom);
+
+  if (dsda_FlipLevels())
+    panx = -panx;
 
   m_paninc2.x = (fixed_t)CLAMP(m_paninc2.x + panx, INT_MIN, INT_MAX);
   m_paninc2.y = (fixed_t)CLAMP(m_paninc2.y + pany, INT_MIN, INT_MAX);
@@ -1902,7 +1915,7 @@ dboolean AM_Responder
   {
     if (!automap_follow)
     {
-      m_paninc.x = M_PANINC_X;
+      m_paninc.x = dsda_FlipLevels() ? -M_PANINC_X : M_PANINC_X;
       return true;
     }
   }
@@ -1910,7 +1923,7 @@ dboolean AM_Responder
   {
     if (!automap_follow)
     {
-      m_paninc.x = -M_PANINC_X;
+      m_paninc.x = dsda_FlipLevels() ? M_PANINC_X : -M_PANINC_X;
       return true;
     }
   }
@@ -2366,6 +2379,15 @@ static dboolean AM_clipMline
 
     if (outcode1 & outcode2)
       return false; // trivially outside
+  }
+
+  // [Nugget] Flip levels
+  if (dsda_FlipLevels())
+  {
+    fl->a.x = AM_FlipX(fl->a.x);
+    fl->b.x = AM_FlipX(fl->b.x);
+    fl->a.fx = AM_FlipXFloat(fl->a.fx);
+    fl->b.fx = AM_FlipXFloat(fl->b.fx);
   }
 
   return true;
@@ -3525,6 +3547,9 @@ static void AM_ProcessNiceThing(mobj_t* mobj, angle_t angle, fixed_t x, fixed_t 
   fx = CXMTOF_F(x);
   fy = CYMTOF_F(y);
 
+  if (dsda_FlipLevels())
+    fx = AM_FlipXFloat(fx);
+
   shadow_radius = fradius * shadow_scale_factor;
   if (fx + shadow_radius < 0 ||
       fx - shadow_radius > (float)SCREENWIDTH ||
@@ -3535,6 +3560,11 @@ static void AM_ProcessNiceThing(mobj_t* mobj, angle_t angle, fixed_t x, fixed_t 
   }
 
   ang = (rotate ? angle : 0) + (automap_rotate ? ANG90 - AM_GetViewAngle() : 0);
+
+  // Fix icon rotation
+  if (dsda_FlipLevels())
+    ang = (rotate ? ANG180 : 0) - ang;
+
   rot = -(float)ang / (float)(1u << 31) * (float)M_PI;
 
   // shadow will end up drawing underneath
@@ -3805,6 +3835,9 @@ static void AM_DrawNiceThings(void)
 
         p.fx = CXMTOF_F(p.fx);
         p.fy = CYMTOF_F(p.fy);
+
+        if (dsda_FlipLevels())
+          p.fx = AM_FlipXFloat(p.fx);
 
         gld_AddNiceThing(am_icon_mark, p.fx, p.fy, radius, 0, 255, 255, 0, (unsigned char)anim_flash_level);
       }
@@ -4206,10 +4239,22 @@ static void AM_drawMarks(void)
       mx = p.x;
       my = p.y;
 
-      p.x = CXMTOF(p.x) - markpoints[i].w * SCREENWIDTH / 320 / 2;
-      p.y = CYMTOF(p.y) - markpoints[i].h * SCREENHEIGHT / 200 / 2;
-      p.fx = CXMTOF_F(p.fx) - (float)markpoints[i].w * SCREENWIDTH / 320.0f / 2.0f;
-      p.fy = CYMTOF_F(p.fy) - (float)markpoints[i].h * SCREENHEIGHT / 200.0f / 2.0f;
+      p.x = CXMTOF(p.x);
+      p.y = CYMTOF(p.y);
+      p.fx = CXMTOF_F(p.fx);
+      p.fy = CYMTOF_F(p.fy);
+
+      // [Nugget] Flip levels
+      if (dsda_FlipLevels())
+      {
+        p.x = AM_FlipX(p.x);
+        p.fx = AM_FlipXFloat(p.fx);
+      }
+
+      p.x  -= markpoints[i].w * SCREENWIDTH / 320 / 2;
+      p.y  -= markpoints[i].h * SCREENHEIGHT / 200 / 2;
+      p.fx -= (float)markpoints[i].w * SCREENWIDTH / 320.0f / 2.0f;
+      p.fy -= (float)markpoints[i].h * SCREENHEIGHT / 200.0f / 2.0f;
 
       if (p.y < f_y + f_h && p.y + markpoints[i].h * SCREENHEIGHT / 200 >= f_y)
       {
@@ -4334,6 +4379,9 @@ static void AM_drawThingSprite(mobj_t *thing, float scale)
 
   p.fx = CXMTOF_F(p.fx);
   p.fy = CYMTOF_F(p.fy);
+
+  if (dsda_FlipLevels())
+    p.fx = AM_FlipXFloat(p.fx);
 
   switch (render_stretch_hud)
   {
