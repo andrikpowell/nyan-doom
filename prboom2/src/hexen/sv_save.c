@@ -37,6 +37,7 @@
 #include "dsda/mapinfo.h"
 
 #include "hexen/a_action.h"
+#include "hexen/p_anim.h"
 #include "hexen/p_acs.h"
 #include "hexen/po_man.h"
 #include "hexen/sn_sonix.h"
@@ -1731,6 +1732,38 @@ static void UnarchiveScripts(void)
     }
 }
 
+static void ArchiveLightning(void)
+{
+    SV_WriteLong(LightningLightLevelCount);
+    if (LightningLightLevelCount > 0)
+    {
+        SV_Write(LightningLightLevels,
+                 LightningLightLevelCount * sizeof(*LightningLightLevels));
+    }
+
+    SV_WriteLong(NextLightningFlash);
+    SV_WriteLong(LightningFlash);
+}
+
+static void UnArchiveLightning(void)
+{
+    LightningLightLevelCount = SV_ReadLong();
+    if (LightningLightLevelCount > 0)
+    {
+        size_t size = LightningLightLevelCount * sizeof(*LightningLightLevels);
+
+        LightningLightLevels = Z_MallocLevel(size);
+        SV_Read(LightningLightLevels, size);
+    }
+    else
+    {
+        LightningLightLevels = NULL;
+    }
+
+    NextLightningFlash = SV_ReadLong();
+    LightningFlash = SV_ReadLong();
+}
+
 static void ArchiveMisc(void)
 {
     int ix;
@@ -1740,6 +1773,8 @@ static void ArchiveMisc(void)
     {
         SV_WriteLong(localQuakeHappening[ix]);
     }
+
+    ArchiveLightning();
 }
 
 static void UnarchiveMisc(void)
@@ -1751,6 +1786,8 @@ static void UnarchiveMisc(void)
     {
         localQuakeHappening[ix] = SV_ReadLong();
     }
+
+    UnArchiveLightning();
 }
 
 static void RemoveAllThinkers(void)
