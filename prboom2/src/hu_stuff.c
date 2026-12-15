@@ -43,6 +43,7 @@
 #include "deh/strings.h"   /* Ty 03/27/98 - externalization of mapnamesx arrays */
 #include "g_game.h"
 #include "r_main.h"
+#include "r_fps.h"
 #include "p_inter.h"
 #include "p_tick.h"
 #include "p_map.h"
@@ -319,9 +320,18 @@ void HU_DrawCrosshair(void)
 
     if (target && !(target->flags & MF_SHADOW))
     {
-      crosshair.target_x = target->x;
-      crosshair.target_y = target->y;
-      crosshair.target_z = target->z;
+      if (R_ViewInterpolation())
+      {
+        crosshair.target_x = target->PrevX + FixedMul(tic_vars.frac, target->x - target->PrevX);
+        crosshair.target_y = target->PrevY + FixedMul(tic_vars.frac, target->y - target->PrevY);
+        crosshair.target_z = target->PrevZ + FixedMul(tic_vars.frac, target->z - target->PrevZ);
+      }
+      else
+      {
+        crosshair.target_x = target->x;
+        crosshair.target_y = target->y;
+        crosshair.target_z = target->z;
+      }
       crosshair.target_z += target->height / 2 + target->height / 8;
       crosshair.target_sprite = target->sprite;
 
