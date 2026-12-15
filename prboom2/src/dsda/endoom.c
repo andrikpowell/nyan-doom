@@ -473,7 +473,7 @@ void dsda_WindowEndoom(void)
 
     // Set up text mode screen
 
-    TXT_PreInit(I_GetSDLWindow(), I_GetSDLRenderer(), is_opengl);
+    TXT_PreInit(I_GetSDLWindow(), I_GetSDLRenderer(), dsda_IntConfig(dsda_config_integer_scaling), is_opengl);
 
     if (!TXT_Init())
     {

@@ -36,6 +36,7 @@
 
 // Direct functions to GL functions
 static int is_opengl = false;
+static int endoom_integer_scaling = false;
 
 #define FONT_CHAR_W normal_font.w
 #define FONT_CHAR_H normal_font.h
@@ -121,9 +122,10 @@ void TXT_SetColor(txt_color_t color, int r, int g, int b)
 // Returns 1 if successful, 0 if an error occurred
 //
 
-void TXT_PreInit(SDL_Window *preset_window, SDL_Renderer *preset_renderer, int opengl)
+void TXT_PreInit(SDL_Window *preset_window, SDL_Renderer *preset_renderer, int integer_scaling, int opengl)
 {
     is_opengl = opengl;
+    endoom_integer_scaling = integer_scaling;
 
     if (preset_window != NULL)
     {
@@ -144,6 +146,9 @@ void TXT_PreInit(SDL_Window *preset_window, SDL_Renderer *preset_renderer, int o
 
 static int UseIntegerScaling(int w, int h)
 {
+    if (!endoom_integer_scaling)
+        return 0;
+
     // Window aspect ratio less than txt aspect ratio?
     if (w * screen_image_h < h * screen_image_w)
     {
