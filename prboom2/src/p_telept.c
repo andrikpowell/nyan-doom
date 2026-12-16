@@ -41,6 +41,7 @@
 #include "s_sound.h"
 #include "sounds.h"
 #include "p_user.h"
+#include "r_fps.h"
 #include "smooth.h"
 #include "m_random.h"
 
@@ -550,9 +551,9 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
         // Height of thing above ground
         fixed_t z = thing->z - thing->floorz;
 
-        // Fix Jittery Silent Teleports
-        fixed_t destx = x;
-        fixed_t desty = y;
+        // Jittery Silent Teleports View Fix
+        fixed_t viewoffsetx = 0;
+        fixed_t viewoffsety = 0;
 
         // Side to exit the linedef on positionally.
         //
@@ -597,17 +598,12 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
         // the player slightly backward to the exit line origin, showing a visible jitter.
         // Interpolation + high framerates make this jitter extremely obvious.
         //
-        // The fix is to find how far the player has crossed the entrance line,
-        // and then store that offset position. When the player has been teleported
-        // to the exit line, we then apply that saved position past the exit line.
+        // Find how far the player crossed the entrance line and apply the rotated
+        // distance to the player view ONLY (this keeps demo compat).
         //
-        // Unfortunately this fix is only allowed for "Casual Play",
-        // since the player position is directly updated.
-        //
-        if (dsda_SilentTeleportFix() && player)
+        if (player)
         {
           fixed_t sourcex, sourcey, offsetx, offsety;
-          int64_t oldflags;
 
           // Find where the player has crossed the entrance line
           sourcex = line->v1->x + FixedMul(sourcepos, line->dx);
@@ -616,29 +612,17 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
           offsety = oldy - sourcey;
 
           // Rotate the player's entrance offset for the exit line
-          destx += FixedMul(offsetx, c) - FixedMul(offsety, s);
-          desty += FixedMul(offsety, c) + FixedMul(offsetx, s);
-
-          // Temporarily set for P_CheckPosition
-          oldflags = thing->flags;
-          thing->flags &= ~MF_PICKUP; // match P_TestMobjLocation
-          thing->z = z + sides[l->sidenum[stepdown]].sector->floorheight;
-
-          // If position is valid, apply offset position to exit line
-          if (P_CheckPosition(thing, destx, desty))
-          {
-            x = destx;
-            y = desty;
-          }
-
-          // Restore
-          thing->flags = oldflags;
-          thing->z = oldz;
+          viewoffsetx = FixedMul(offsetx, c) - FixedMul(offsety, s);
+          viewoffsety = FixedMul(offsety, c) + FixedMul(offsetx, s);
         }
 
         // Attempt to teleport, aborting if blocked
         if (!P_TeleportMove(thing, x, y, false)) /* killough 8/9/98 */
           return 0;
+
+        // Get Silent Teleport offset for later interpolation
+        if (dsda_SilentTeleportFix() && player)
+          R_UpdateSilentTeleportViewOffset(player, viewoffsetx, viewoffsety, c, s);
 
         // Adjust z position to be same height above ground as before.
         // Ground level at the exit is measured as the higher of the

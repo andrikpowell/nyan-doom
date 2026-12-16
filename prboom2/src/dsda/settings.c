@@ -251,7 +251,7 @@ dboolean dsda_FixViewBobFloorJolt(void) {
 }
 
 dboolean dsda_SilentTeleportFix(void) {
-  return casual_play && dsda_IntConfig(dsda_config_fix_silent_teleport_jitter);
+  return dsda_IntConfig(dsda_config_fix_silent_teleport_jitter);
 }
 
 dboolean dsda_ShowMessages(void) {

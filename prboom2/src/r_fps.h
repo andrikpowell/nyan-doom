@@ -51,6 +51,7 @@ void M_ChangeUncappedFrameRate(void);
 
 dboolean R_ViewInterpolation(void);
 void R_InterpolateView(player_t *player, fixed_t frac);
+void R_UpdateSilentTeleportViewOffset(player_t *player, fixed_t x, fixed_t y, fixed_t c, fixed_t s);
 
 extern dboolean WasRenderedInTryRunTics;
 
