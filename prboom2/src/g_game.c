@@ -4515,7 +4515,7 @@ void P_WalkTicker()
   G_SetSpeed(false);
 
   strafe = dsda_InputActive(dsda_input_strafe);
-  speed = dsda_AutoRun() || dsda_InputActive(dsda_input_speed); // phares
+  speed = dsda_InputActive(dsda_input_speed) ? !dsda_AutoRun() : dsda_AutoRun(); // phares
 
   forward = side = vertical = 0;
   angturn = 0;
