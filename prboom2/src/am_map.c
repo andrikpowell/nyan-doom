@@ -38,6 +38,7 @@
 
 #include <math.h>
 #include <float.h>
+#include <stdlib.h>
 
 #include "gl_opengl.h"
 #include "doomstat.h"
@@ -518,6 +519,7 @@ static void AM_GetFollowPosition(fixed_t *x, fixed_t *y)
 markpoint_t *markpoints = NULL;    // where the points are
 int markpointnum = 0; // next point to be assigned (also number of points now)
 int markpointnum_max = 0;       // killough 2/22/98
+static int pointed_mark_index = -1;
 
 typedef struct
 {
@@ -656,6 +658,8 @@ void AM_setMarkParams(int num)
 
   markpoints[num].w = 0;
   markpoints[num].h = 0;
+  markpoints[num].scale = FRACUNIT;
+  markpoints[num].prev_scale = FRACUNIT;
 
   snprintf(markpoints[num].label, sizeof(markpoints[num].label), "%d", num);
   for (i = 0; i < (int)strlen(markpoints[num].label); i++)
@@ -1016,6 +1020,7 @@ static void AM_initVariables(void)
 
   AM_initPlayerTrail();
   AM_SetPlayerArrow();
+  pointed_mark_index = -1;
 
   m_paninc.x = m_paninc.y = m_paninc2.x = m_paninc2.y = 0;
   ftom_zoommul = FRACUNIT;
@@ -1113,6 +1118,7 @@ void AM_clearMarks(void)
   AM_ResetTagHighlight();
 
   markpointnum = 0;
+  pointed_mark_index = -1;
 }
 
 // [Alaux] Clear just the last mark
@@ -1123,6 +1129,35 @@ static void AM_clearLastMark(void)
 
   if (markpointnum)
     markpointnum--;
+
+  pointed_mark_index = -1;
+}
+
+static void AM_clearPointedMark(void)
+{
+  int cleared_mark;
+
+  if (pointed_mark_index < 0 || pointed_mark_index >= markpointnum)
+    return;
+
+  AM_initPlayerTrail();
+  AM_ResetTagHighlight();
+
+  cleared_mark = pointed_mark_index;
+
+  if (cleared_mark < markpointnum - 1)
+  {
+    memmove(markpoints + cleared_mark,
+            markpoints + cleared_mark + 1,
+            (markpointnum - cleared_mark - 1) * sizeof(*markpoints));
+  }
+
+  markpointnum--;
+  pointed_mark_index = -1;
+
+  // Renumber marks
+  for (int i = cleared_mark; i < markpointnum; i++)
+    AM_setMarkParams(i);
 }
 
 void AM_InitParams(void)
@@ -2033,13 +2068,20 @@ dboolean AM_Responder
   else if (dsda_InputActivated(dsda_input_map_clear))
   {
     // [Alaux] Clear just the last mark
-    if (markpointnum)
-      AM_clearLastMark();
-
-    if (markpointnum)
-      doom_printf("Cleared spot %d", markpointnum);
+    if (!markpointnum)
+        dsda_AddMessage(s_AMSTR_MARKSCLEARED);
     else
-      dsda_AddMessage(s_AMSTR_MARKSCLEARED);
+    {
+      // [Nugget]
+      const int pmi = pointed_mark_index;
+
+      if (pmi >= 0)
+        AM_clearPointedMark();
+      else
+        AM_clearLastMark();
+
+      doom_printf("Cleared spot %d", (pmi >= 0) ? pmi : markpointnum);
+    }
 
     return true;
   }
@@ -2180,6 +2222,56 @@ static void AM_doFollowPlayer(void)
   AM_SetMapCenter(x, y);
 }
 
+static void AM_updatePointedMark(void)
+{
+  pointed_mark_index = -1;
+
+  if (markpointnum)
+  {
+    // Pointer position
+    const int64_t px = m_x + m_w / 2;
+    const int64_t py = m_y + m_h / 2;
+
+    int64_t min_distance = FTOM(MAX(1, 6 * SCREENWIDTH / 320));
+
+    if (automap_follow)
+      min_distance = MAX(40 << MAPBITS, min_distance);
+
+    for (int i = 0; i < markpointnum; i++)
+    {
+      const int64_t dx = llabs((int64_t)markpoints[i].x - px);
+      const int64_t dy = llabs((int64_t)markpoints[i].y - py);
+      const int64_t distance = MAX(dx, dy);
+
+      if (min_distance >= distance)
+      {
+        min_distance = distance;
+        pointed_mark_index = i;
+      }
+    }
+  }
+}
+
+static void AM_updatePointedMarkScale(void)
+{
+  int i;
+  const fixed_t normal_scale = FRACUNIT;
+  const fixed_t pointed_scale = 6 * FRACUNIT / 5;
+  const fixed_t scale_step = FRACUNIT / 5;
+
+  for (i = 0; i < markpointnum; i++)
+  {
+    const fixed_t target = i == pointed_mark_index ? pointed_scale : normal_scale;
+
+    markpoints[i].prev_scale = markpoints[i].scale;
+
+    if (markpoints[i].scale < target)
+      markpoints[i].scale = MIN(markpoints[i].scale + scale_step, target);
+    else if (markpoints[i].scale > target)
+      markpoints[i].scale = MAX(markpoints[i].scale - scale_step, target);
+  }
+}
+
 //
 // AM_Ticker()
 //
@@ -2206,6 +2298,8 @@ void AM_Ticker (void)
 
   if (stop_zooming && leveltime - zoom_leveltime != 1)
     AM_StopZooming();
+
+  AM_updatePointedMarkScale();
 }
 
 //
@@ -3831,6 +3925,9 @@ static void AM_DrawNiceThings(void)
     {
       if (markpoints[i].x != -1)
       {
+        fixed_t marker_scale;
+        float marker_radius;
+        unsigned char marker_alpha;
         mpoint_t p = { 0 };
 
         p.x = markpoints[i].x;
@@ -3847,7 +3944,12 @@ static void AM_DrawNiceThings(void)
         if (dsda_FlipLevels())
           p.fx = AM_FlipXFloat(p.fx);
 
-        gld_AddNiceThing(am_icon_mark, p.fx, p.fy, radius, 0, 255, 255, 0, (unsigned char)anim_flash_level);
+        marker_scale = markpoints[i].prev_scale +
+                       FixedMul(tic_vars.frac, markpoints[i].scale - markpoints[i].prev_scale);
+        marker_radius = radius * marker_scale / FRACUNIT;
+        marker_alpha = (i == pointed_mark_index) ? 255 : (unsigned char)anim_flash_level;
+
+        gld_AddNiceThing(am_icon_mark, p.fx, p.fy, marker_radius, 0, 255, 255, 0, marker_alpha);
       }
     }
   }
@@ -4270,9 +4372,14 @@ static void AM_drawMarks(void)
         if (dsda_IntConfig(dsda_config_map_marker_style))
         {
           fixed_t digit_size    = FRACUNIT * 2 * SCREENWIDTH / 320;
-          fixed_t digit_scale   = FixedDiv(digit_size, scale_mtof);
-          fixed_t digit_spacing = FixedMul(digit_scale, FRACUNIT*2);
+          fixed_t digit_scale_org   = FixedDiv(digit_size, scale_mtof);
           angle_t digit_angle   = automap_rotate ? (AM_GetViewAngle() - ANG90) : 0;
+
+          fixed_t marker_scale  = markpoints[i].prev_scale +
+                                  FixedMul(tic_vars.frac, markpoints[i].scale - markpoints[i].prev_scale);
+          fixed_t digit_scale = FixedMul(digit_scale_org, marker_scale);
+          fixed_t digit_spacing = FixedMul(digit_scale, FRACUNIT*2);
+          fixed_t digit_step = dsda_FlipLevels() ? -digit_spacing : digit_spacing;
 
           // Center digit on marker
           fixed_t bx = mx;
@@ -4280,18 +4387,26 @@ static void AM_drawMarks(void)
 
           int len = (int)strlen(markpoints[i].label);
           if (len > 1)
-            bx -= (digit_spacing * (len - 1)) / 2;
+            bx -= (digit_step * (len - 1)) / 2;
 
           for (k = 0; k < len; k++)
           {
             int d = markpoints[i].label[k] - '0';
             if ((unsigned)d <= 9)
             {
+              int color = mapcolor_p->marker;
+
+              // Marker Highlight
+              if (i == pointed_mark_index)
+              {
+                color = colrngs[CR_LIGHTEN][color];
+              }
+
               AM_drawLineCharacter(am_digits[d], am_digit_lines[d],
-                                  digit_scale, 0, digit_angle, mapcolor_p->marker,
+                                  digit_scale, 0, digit_angle, color,
                                   bx, by, true);
             }
-            bx += digit_spacing;
+            bx += digit_step;
           }
 
           continue;
@@ -4332,7 +4447,18 @@ static void AM_drawMarks(void)
             }
 
             if (AM_GetMarkerCrop(fx, fy, W_CheckNumForName(namebuf), 1.0f, &crop, flags))
-              V_DrawNamePatchPreciseCrop(fx, fy, namebuf, crop, CR_DEFAULT, flags);
+            {
+              int color = CR_DEFAULT;
+
+              // Marker Highlight
+              if (i == pointed_mark_index)
+              {
+                flags |= VPT_COLOR;
+                color += CR_BRIGHT;
+              }
+
+              V_DrawNamePatchPreciseCrop(fx, fy, namebuf, crop, color, flags);
+            }
 
             w += markpoints[i].widths[k] + 1;
             p.x += w * SCREENWIDTH / 320;
@@ -4783,6 +4909,8 @@ void AM_Drawer (dboolean minimap)
   AM_drawPlayers();
   if (dsda_IntConfig(dsda_config_map_traces) && dsda_RevealAutomap() == 2)
     AM_drawLineTraces();
+  if (!minimap)
+    AM_updatePointedMark();
   AM_drawThings(); //jff 1/5/98 default double IDDT sprite
   AM_DrawConnections();
   AM_UpdateParallax();

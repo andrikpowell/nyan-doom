@@ -146,6 +146,8 @@ typedef struct
 {
  fixed_t x, y;
  fixed_t w, h;
+ fixed_t scale;
+ fixed_t prev_scale;
 
  char label[16];
  int widths[16];

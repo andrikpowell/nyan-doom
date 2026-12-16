@@ -950,7 +950,7 @@ dsda_config_t dsda_config[dsda_config_count] = {
   },
   [dsda_config_mapcolor_marker] = {
     "mapcolor_marker", dsda_config_mapcolor_marker,
-    CONF_COLOR(208), &mapcolor.marker
+    CONF_COLOR(93), &mapcolor.marker
   },
   [dsda_config_mapcolor_sngl] = {
     "mapcolor_sngl", dsda_config_mapcolor_sngl,
@@ -1078,7 +1078,7 @@ dsda_config_t dsda_config[dsda_config_count] = {
   },
   [dsda_config_mapcolor_heretic_marker] = {
     "mapcolor_heretic_marker", dsda_config_mapcolor_heretic_marker,
-    CONF_COLOR(32), &mapcolor_heretic.marker
+    CONF_COLOR(24), &mapcolor_heretic.marker
   },
   [dsda_config_mapcolor_heretic_sngl] = {
     "mapcolor_heretic_sngl", dsda_config_mapcolor_heretic_sngl,
@@ -1182,7 +1182,7 @@ dsda_config_t dsda_config[dsda_config_count] = {
   },
   [dsda_config_mapcolor_hexen_marker] = {
     "mapcolor_hexen_marker", dsda_config_mapcolor_hexen_marker,
-    CONF_COLOR(32), &mapcolor_hexen.marker
+    CONF_COLOR(24), &mapcolor_hexen.marker
   },
   [dsda_config_mapcolor_hexen_sngl] = {
     "mapcolor_hexen_sngl", dsda_config_mapcolor_hexen_sngl,
