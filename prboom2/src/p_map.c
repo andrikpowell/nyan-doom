@@ -2834,7 +2834,7 @@ void P_ClipChasecam(fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 //
 // P_AimLineAttack
 //
-fixed_t P_AimLineAttack(mobj_t* t1,angle_t angle,fixed_t distance, uint64_t mask)
+static fixed_t P_AimLineAttackAdv(mobj_t* t1,angle_t angle,fixed_t distance, uint64_t mask, int flags)
 {
   fixed_t x2;
   fixed_t y2;
@@ -2859,12 +2859,22 @@ fixed_t P_AimLineAttack(mobj_t* t1,angle_t angle,fixed_t distance, uint64_t mask
   /* killough 8/2/98: prevent friends from aiming at friends */
   aim_flags_mask = mask;
 
-  P_PathTraverse(t1->x,t1->y,x2,y2,PT_ADDLINES|PT_ADDTHINGS,PTR_AimTraverse);
+  P_PathTraverse(t1->x,t1->y,x2,y2,PT_ADDLINES|PT_ADDTHINGS|flags,PTR_AimTraverse);
 
   if (linetarget)
     return aimslope;
 
   return 0;
+}
+
+fixed_t P_AimLineAttack(mobj_t* t1,angle_t angle,fixed_t distance, uint64_t mask)
+{
+  return P_AimLineAttackAdv(t1,angle,distance,mask,0);
+}
+
+fixed_t P_AimLineTarget(mobj_t* t1,angle_t angle,fixed_t distance, uint64_t mask)
+{
+  return P_AimLineAttackAdv(t1,angle,distance,mask,PT_NOAUTOMAPTRACE);
 }
 
 

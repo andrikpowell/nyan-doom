@@ -251,11 +251,11 @@ mobj_t *HU_SafeIntercept(void)
 
   // intercepts overflow guard
   overflows_enabled = false;
-  P_AimLineAttack(plr->mo, an, 16*64*FRACUNIT, 0);
+  P_AimLineTarget(plr->mo, an, 16*64*FRACUNIT, 0);
   if (!linetarget)
-    P_AimLineAttack(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
+    P_AimLineTarget(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
   if (!linetarget)
-    P_AimLineAttack(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
+    P_AimLineTarget(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
   overflows_enabled = true;
 
   target = linetarget;
@@ -272,13 +272,13 @@ mobj_t *HU_Target(void)
 
   // intercepts overflow guard
   overflows_enabled = false;
-  P_AimLineAttack(plr->mo, an, 16*64*FRACUNIT, 0);
+  P_AimLineTarget(plr->mo, an, 16*64*FRACUNIT, 0);
   if (!dsda_DisableHorizAutoaim() && (plr->readyweapon == wp_missile || plr->readyweapon == wp_plasma || plr->readyweapon == wp_bfg))
   {
     if (!linetarget)
-      P_AimLineAttack(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
+      P_AimLineTarget(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
     if (!linetarget)
-      P_AimLineAttack(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
+      P_AimLineTarget(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
   }
   overflows_enabled = true;
 
