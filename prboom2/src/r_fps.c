@@ -101,6 +101,84 @@ static dboolean NoInterpolateView;
 static dboolean didInterp;
 dboolean WasRenderedInTryRunTics;
 
+typedef struct
+{
+  fixed_t x;
+  fixed_t y;
+  int gametic;
+  mobj_t *mo;
+} silent_teleport_offset_t;
+
+static silent_teleport_offset_t silent_teleport_offsets[MAX_MAXPLAYERS];
+
+static fixed_t R_SilentTeleportViewOffsetFrac(const silent_teleport_offset_t *offset, int render_gametic, fixed_t frac)
+{
+  const int recovery_tics = 8;
+  int elapsed_tics = render_gametic - offset->gametic;
+
+  // Don't apply offset before teleport tic
+  if (elapsed_tics < 0)
+    return 0;
+
+  // Match previous offset past silent teleport line
+  if (elapsed_tics == 0)
+    return FRACUNIT;
+
+  // If enough time has passed, match actual player mobj
+  if (elapsed_tics > recovery_tics)
+    return 0;
+
+  // Slowly recenter detached view to match actual player mobj
+  return FRACUNIT - ((elapsed_tics - 1) * FRACUNIT + frac) / recovery_tics;
+}
+
+void R_UpdateSilentTeleportViewOffset(player_t *player, fixed_t x, fixed_t y, fixed_t c, fixed_t s)
+{
+  silent_teleport_offset_t *offset;
+  fixed_t oldx, oldy, oldfrac;
+
+  int playernum = (int)(player - players);
+
+  if (playernum < 0 || playernum >= MAX_MAXPLAYERS)
+    return;
+
+  offset = &silent_teleport_offsets[playernum];
+
+  if (offset->mo != player->mo)
+  {
+    offset->x = 0;
+    offset->y = 0;
+  }
+
+  // Keep track of the offset remaining from the entrance teleport line
+  // To later apply to the exit teleport line
+  oldfrac = R_SilentTeleportViewOffsetFrac(offset, gametic + 1, 0);
+  oldx = FixedMul(offset->x, oldfrac);
+  oldy = FixedMul(offset->y, oldfrac);
+
+  offset->x = x + FixedMul(oldx, c) - FixedMul(oldy, s);
+  offset->y = y + FixedMul(oldy, c) + FixedMul(oldx, s);
+  offset->gametic = gametic + 1;
+  offset->mo = player->mo;
+}
+
+void R_ApplySilentTeleportViewInterpolation(player_t *player)
+{
+  int playernum = (int)(player - players);
+
+  if (playernum >= 0 && playernum < MAX_MAXPLAYERS)
+  {
+    silent_teleport_offset_t *offset = &silent_teleport_offsets[playernum];
+    fixed_t offset_frac = R_SilentTeleportViewOffsetFrac(offset, gametic, tic_vars.frac);
+
+    if (dsda_SilentTeleportFix() && offset->mo == player->mo)
+    {
+      viewx += FixedMul(offset->x, offset_frac);
+      viewy += FixedMul(offset->y, offset_frac);
+    }
+  }
+}
+
 localview_t localview = { .useangle = true, .usepitch = true };
 
 void R_ResetLocalView(void)
@@ -159,6 +237,10 @@ void R_InterpolateView(player_t *player, fixed_t frac)
       viewx = player->mo->PrevX + FixedMul (frac, player->mo->x - player->mo->PrevX);
       viewy = player->mo->PrevY + FixedMul (frac, player->mo->y - player->mo->PrevY);
       viewz = player->prev_viewz + FixedMul (frac, player->viewz - player->prev_viewz);
+
+      // [AR] Apply silent teleport view offset
+      if (dsda_SilentTeleportFix())
+        R_ApplySilentTeleportViewInterpolation(player);
     }
     else
     {

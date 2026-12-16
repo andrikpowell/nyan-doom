@@ -41,11 +41,13 @@
 #include "s_sound.h"
 #include "sounds.h"
 #include "p_user.h"
+#include "r_fps.h"
 #include "smooth.h"
 #include "m_random.h"
 
 #include "dsda/id_list.h"
 #include "dsda/thing_id.h"
+#include "dsda/settings.h"
 
 // More will be added
 static dboolean P_IsTeleportDestination(mobj_t *mo)
@@ -504,10 +506,15 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
           FixedDiv(thing->x - line->v1->x, line->dx) :
           FixedDiv(thing->y - line->v1->y, line->dy) ;
 
+        fixed_t sourcepos = pos;
+
         // Get the angle between the two linedefs, for rotating
         // orientation and momentum. Rotate 180 degrees, and flip
         // the position across the exit linedef, if reversed.
-        angle_t angle = (reverse ? pos = FRACUNIT-pos, 0 : ANG180) +
+        if (reverse)
+          pos = FRACUNIT - pos;
+
+        angle_t angle = (reverse ? 0 : ANG180) +
           R_PointToAngle2(0, 0, l->dx, l->dy) -
           R_PointToAngle2(0, 0, line->dx, line->dy);
 
@@ -544,6 +551,10 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
         // Height of thing above ground
         fixed_t z = thing->z - thing->floorz;
 
+        // Jittery Silent Teleports View Fix
+        fixed_t viewoffsetx = 0;
+        fixed_t viewoffsety = 0;
+
         // Side to exit the linedef on positionally.
         //
         // Notes:
@@ -575,9 +586,43 @@ int EV_SilentLineTeleport(line_t *line, int side, mobj_t *thing,
           else
             x += (l->dy < 0) != side ? -1 : 1;
 
+        //
+        // [AR] Fix Jittery Silent Teleports (based on Helion)
+        //
+        // Silent teleports have a jitter due to the line-special processing being
+        // tied to gametics. This means is that the player can cross the teleport 
+        // entrance line, run past it a bit, and then by the time the line-special
+        // has been processed the player may be past the entrance line origin.
+        //
+        // What this means is that when the teleport eventually happens, it can send
+        // the player slightly backward to the exit line origin, showing a visible jitter.
+        // Interpolation + high framerates make this jitter extremely obvious.
+        //
+        // Find how far the player crossed the entrance line and apply the rotated
+        // distance to the player view ONLY (this keeps demo compat).
+        //
+        if (player)
+        {
+          fixed_t sourcex, sourcey, offsetx, offsety;
+
+          // Find where the player has crossed the entrance line
+          sourcex = line->v1->x + FixedMul(sourcepos, line->dx);
+          sourcey = line->v1->y + FixedMul(sourcepos, line->dy);
+          offsetx = oldx - sourcex;
+          offsety = oldy - sourcey;
+
+          // Rotate the player's entrance offset for the exit line
+          viewoffsetx = FixedMul(offsetx, c) - FixedMul(offsety, s);
+          viewoffsety = FixedMul(offsety, c) + FixedMul(offsetx, s);
+        }
+
         // Attempt to teleport, aborting if blocked
         if (!P_TeleportMove(thing, x, y, false)) /* killough 8/9/98 */
           return 0;
+
+        // Get Silent Teleport offset for later interpolation
+        if (dsda_SilentTeleportFix() && player)
+          R_UpdateSilentTeleportViewOffset(player, viewoffsetx, viewoffsety, c, s);
 
         // Adjust z position to be same height above ground as before.
         // Ground level at the exit is measured as the higher of the
