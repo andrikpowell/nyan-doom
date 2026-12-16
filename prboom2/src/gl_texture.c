@@ -423,6 +423,8 @@ void gld_AddPatchToTexture(GLTexture *gltexture, unsigned char *buffer, const rp
     outr=colrngs[CR_SHADOW];
   else if (cm == CR_LIGHTEN)
     outr=colrngs[CR_LIGHTEN];
+  else if (cm == CR_BRIGHT)
+    outr=colrngs[CR_BRIGHT];
   else if (cm==CR_DARKEN)
     outr=&colormaps[0][256 * 15];
   else if (cm<CR_LIMIT)
