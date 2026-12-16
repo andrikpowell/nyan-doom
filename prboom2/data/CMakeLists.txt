@@ -109,8 +109,13 @@ set(SOUNDS
     sounds/dsnyanut.wav
 )
 
-set(COLORS_LUMP
+set(DOOM_GRAPHICS
     lumps/m_colors.lmp
+
+    # keys
+    lumps/stkeys6.lmp
+    lumps/stkeys7.lmp
+    lumps/stkeys8.lmp
 )
 
 set(GRAPHICS
@@ -233,11 +238,6 @@ set(GRAPHICS
     graphics/m_palno.png
     graphics/m_palsel.png
     graphics/m_vbox.png
-
-    # keys
-    graphics/stkeys6.png
-    graphics/stkeys7.png
-    graphics/stkeys8.png
 
     # crosshairs
     graphics/cross1.png
@@ -472,10 +472,9 @@ set(WAD_SRC
     ${LUMPS}
     ${PRBOOM_LUMPS}
     ${COLORMAPS}
-    ${COLORS_LUMP}
+    ${DOOM_GRAPHICS}
     ${OPENGL_GRAPHICS}
     ${SOUNDS}
-    ${PPM_GRAPHICS}
     ${GRAPHICS}
     ${NYAN_GRAPHICS}
     ${FLATS}
@@ -493,7 +492,7 @@ set(WAD_CMDLINE
         -pngs ${OPENGL_GRAPHICS}
     -marker B_END
     -sounds ${SOUNDS}
-    -lumps ${COLORS_LUMP}
+    -lumps ${DOOM_GRAPHICS}
     -pngs ${GRAPHICS}
     -pngs ${NYAN_GRAPHICS}
     -marker FF_START

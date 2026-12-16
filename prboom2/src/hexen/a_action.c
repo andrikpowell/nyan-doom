@@ -834,7 +834,7 @@ void A_SoAExplode(mobj_t * actor)
     {                           // Spawn an item
         // TODO: should this be on or off?
 #if 0 // Checks are not present in version 1.1
-        if (!(skill_info.flags & SI_NO_MONSTERS)
+        if (!(skill_info.flags & SI_NO_MONSTERS))
             || !(mobjinfo[TranslateThingType[actor->special_args[0]]].
                  flags & MF_COUNTKILL))
 #endif

@@ -300,6 +300,8 @@ void dsda_EvaluatePatchScale(void) {
   int render_patches_scalex;
   int render_patches_scaley;
 
+  // [AR] Re-check config before applying aspect changes
+  render_stretch_hud = dsda_IntConfig(dsda_config_render_stretch_hud);
   render_patches_scalex = dsda_IntConfig(dsda_config_render_patches_scalex);
   render_patches_scaley = dsda_IntConfig(dsda_config_render_patches_scaley);
 

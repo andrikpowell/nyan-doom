@@ -157,10 +157,12 @@ typedef struct sector_s
   int heightsec;    // other sector, or -1 if no other sector
 
   // killough 4/4/98: dynamic colormaps
-  short bottommap;
-  short midmap;
-  short topmap;
-  short colormap;
+  int32_t colormap, bottommap, midmap, topmap;
+
+  // sector tinting, uses colormap lumps as well
+  // * independent of player view
+  // * specific take priority over broad
+  int32_t tint;
 
   // list of mobjs that are at least partially in the sector
   // thinglist is a subset of touching_thinglist
@@ -185,10 +187,6 @@ typedef struct sector_s
   short special;
   short spawn_special;
   short tag;
-
-  // [kb] For R_FixWiggle
-  int cachedheight;
-  int scaleindex;
 
   //e6y
   int INTERP_SectorFloor;
@@ -236,6 +234,9 @@ typedef struct
   short bottomtexture;
   short midtexture;
   sector_t* sector;      // Sector the SideDef is facing.
+  int32_t topindex;
+  int32_t bottomindex;
+  int32_t midindex;
 
   // killough 4/4/98, 4/11/98: highest referencing special linedef's type,
   // or lump number of special effect. Allows texture names to be overloaded
@@ -352,10 +353,6 @@ typedef struct line_s
   int healthgroup;
   const byte* tranmap;
   float alpha;
-
-  // ID24 line specials
-  int frontmusic; // Front upper texture -- activated from the front side
-  int backmusic;  // Front lower texture -- activated from the back side
 } line_t;
 
 #define LINE_ARG_COUNT 5
@@ -474,7 +471,8 @@ typedef struct drawseg_s
 {
   seg_t *curline;
   short x1, x2;
-  fixed_t scale1, scale2, scalestep;
+  fixed_t scale1, scale2;
+  int64_t scalestep;
   int silhouette;                       // 0=none, 1=bottom, 2=top, 3=both
   fixed_t bsilheight;                   // do not clip sprites above this
   fixed_t tsilheight;                   // do not clip sprites below this
@@ -580,7 +578,9 @@ typedef struct
 typedef struct visplane
 {
   struct visplane *next;        // Next visplane in hash chain -- killough
-  int picnum, lightlevel, minx, maxx;
+  int picnum, lightlevel;
+  int minx, maxx, miny, maxy;
+  int tint; // ID24 per-sector colormap
   int special; // heretic
   fixed_t height;
   fixed_t xoffs, yoffs;         // killough 2/28/98: Support scrolling flats

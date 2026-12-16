@@ -48,6 +48,8 @@
 #include "config.h"
 #endif
 
+#include <math.h>
+
 #include "z_zone.h"  /* memory allocation wrappers -- killough */
 
 #include "doomstat.h"
@@ -89,8 +91,8 @@ static angle_t *xtoskyangle;
 // killough -- hash function for visplanes
 // Empirically verified to be fairly uniform:
 
-#define visplane_hash(picnum,lightlevel,height) \
-  ((unsigned)((picnum)*3+(lightlevel)+(height)*7) & (MAXVISPLANES-1))
+#define visplane_hash(picnum, lightlevel, height, tint) \
+  (((unsigned)(picnum) * 3 + (unsigned)(lightlevel) + (unsigned)(height) * 7 + (unsigned)(tint) * 11) & (MAXVISPLANES - 1))
 
 size_t maxopenings;
 int *openings,*lastopening; // dropoff overflow
@@ -114,9 +116,6 @@ static int *spanstart = NULL;                // killough 2/8/98
 //
 
 // killough 2/8/98: make variables static
-
-static fixed_t *cachedheight = NULL;
-
 // [R&R] Cache plane values per row for transposed drawing
 static int64_t *plane_xstep = NULL;
 static int64_t *plane_ystep = NULL;
@@ -134,8 +133,6 @@ void R_InitPlanesRes(void)
   if (ceilingclip) Z_Free(ceilingclip);
   if (spanstart) Z_Free(spanstart);
 
-  if (cachedheight) Z_Free(cachedheight);
-
   if (plane_xstep) Z_Free(plane_xstep);
   if (plane_ystep) Z_Free(plane_ystep);
   if (plane_xbase) Z_Free(plane_xbase);
@@ -148,8 +145,6 @@ void R_InitPlanesRes(void)
   floorclip = Z_Calloc(1, SCREENWIDTH * sizeof(*floorclip));
   ceilingclip = Z_Calloc(1, SCREENWIDTH * sizeof(*ceilingclip));
   spanstart = Z_Calloc(1, SCREENHEIGHT * sizeof(*spanstart));
-
-  cachedheight = Z_Calloc(1, SCREENHEIGHT * sizeof(*cachedheight));
 
   plane_xstep = Z_Calloc(1, SCREENHEIGHT * sizeof(*plane_xstep));
   plane_ystep = Z_Calloc(1, SCREENHEIGHT * sizeof(*plane_ystep));
@@ -287,19 +282,11 @@ static void R_DrawPlaneColumns(const visplane_t *pl, draw_span_vars_t *dsvars)
     SCREENHEIGHT >= 283  ?  (1 << 3) : 
                             (1 << 2);
   int x, y;
-  int miny = viewheight;
-  int maxy = -1;
+  const int miny = pl->miny;
+  const int maxy = pl->maxy;
 
-  for (x = pl->minx; x <= pl->maxx; x++)
-  {
-    if (pl->top[x] != SHRT_MAX && pl->top[x] <= pl->bottom[x])
-    {
-      if (pl->top[x] < miny)
-        miny = pl->top[x];
-      if (pl->bottom[x] > maxy)
-        maxy = pl->bottom[x];
-    }
-  }
+  if (miny > maxy)
+    return;
 
   for (y = miny; y <= maxy; y++)
   {
@@ -363,6 +350,7 @@ static void R_DrawPlaneColumns(const visplane_t *pl, draw_span_vars_t *dsvars)
     dest = drawvars.topleft + y + x * drawvars.pitch;
     remaining = pl->bottom[x] - y + 1;
 
+    // Draw the column using precomputed row values
     while ((remaining > leap) && (y != centery) && (y + leap != centery) && ((y < centery) == (y + leap < centery)))
     {
       fixed_t xfrac, yfrac, nextxfrac, nextyfrac;
@@ -437,9 +425,6 @@ void R_ClearPlanes(void)
       freehead = &(*freehead)->next;
 
   lastopening = openings;
-
-  // texture calculation
-  memset (cachedheight, 0, SCREENHEIGHT * sizeof(*cachedheight));
 }
 
 // New function, by Lee Killough
@@ -469,12 +454,13 @@ static visplane_t *new_visplane(unsigned hash)
 visplane_t *R_DupPlane(const visplane_t *pl, int start, int stop)
 {
       int i;
-      unsigned hash = visplane_hash(pl->picnum, pl->lightlevel, pl->height);
+      unsigned hash = visplane_hash(pl->picnum, pl->lightlevel, pl->height, pl->tint);
       visplane_t *new_pl = new_visplane(hash);
 
       new_pl->height = pl->height;
       new_pl->picnum = pl->picnum;
       new_pl->lightlevel = pl->lightlevel;
+      new_pl->tint = pl->tint;
       new_pl->special = pl->special;
       new_pl->xoffs = pl->xoffs;           // killough 2/28/98
       new_pl->yoffs = pl->yoffs;
@@ -483,6 +469,8 @@ visplane_t *R_DupPlane(const visplane_t *pl, int start, int stop)
       new_pl->yscale = pl->yscale;
       new_pl->minx = start;
       new_pl->maxx = stop;
+      new_pl->miny = viewheight;
+      new_pl->maxy = -1;
       for (i = 0; i != SCREENWIDTH; i++)
         new_pl->top[i] = SHRT_MAX;
       return new_pl;
@@ -493,7 +481,7 @@ visplane_t *R_DupPlane(const visplane_t *pl, int start, int stop)
 // killough 2/28/98: Add offsets
 
 visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel, int special,
-                        fixed_t xoffs, fixed_t yoffs, angle_t rotation, fixed_t xscale, fixed_t yscale)
+                        fixed_t xoffs, fixed_t yoffs, angle_t rotation, fixed_t xscale, fixed_t yscale, int tint)
 {
   visplane_t *check;
   unsigned hash;                      // killough
@@ -517,12 +505,13 @@ visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel, int special,
   }
 
   // New visplane algorithm uses hash table -- killough
-  hash = visplane_hash(picnum,lightlevel,height);
+  hash = visplane_hash(picnum,lightlevel,height,tint);
 
   for (check=visplanes[hash]; check; check=check->next)  // killough
     if (height == check->height &&
         picnum == check->picnum &&
         lightlevel == check->lightlevel &&
+        tint == check->tint &&
         special == check->special &&
         xoffs == check->xoffs &&      // killough 2/28/98: Add offset checks
         yoffs == check->yoffs &&
@@ -536,6 +525,7 @@ visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel, int special,
   check->height = height;
   check->picnum = picnum;
   check->lightlevel = lightlevel;
+  check->tint = tint;
   check->special = special;
   check->xoffs = xoffs;               // killough 2/28/98: Save offsets
   check->yoffs = yoffs;
@@ -548,6 +538,8 @@ visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel, int special,
     int i;
     check->minx = viewwidth; // Was SCREENWIDTH -- killough 11/98
     check->maxx = -1;
+    check->miny = viewheight;
+    check->maxy = -1;
 
     for (i = 0; i != SCREENWIDTH; i++)
       check->top[i] = SHRT_MAX;
@@ -768,9 +760,15 @@ static void R_DoDrawPlane(visplane_t *pl)
 
         if (patch)
         {
+          int base_fov = dsda_IntConfig(dsda_config_render_fov);
           dcvars.texheight = patch->height;
           dcvars.texturemid = 200 << FRACBITS;
           dcvars.iscale = (200 << FRACBITS) / SCREENHEIGHT;
+
+          // Heretic sky follows zoom ratio
+          if (render_fov_current != base_fov)
+            dcvars.iscale = (fixed_t)(dcvars.iscale * tan(DEG2RAD(render_fov_current) / 2.0) / tan(DEG2RAD(base_fov) / 2.0));
+
           base_iscale = dcvars.iscale;
 
           for (x = pl->minx; (dcvars.x = x) <= pl->maxx; x++)
@@ -986,7 +984,8 @@ static void R_DoDrawPlane(visplane_t *pl)
         light = 0;
 
       stop = pl->maxx + 1;
-      dsvars.planezlight = zlight[light];
+      dsvars.planezlight = pl->tint ? c_zlight[pl->tint][light]
+                                    : zlight[light];
       dsvars.minzlight = NULL;
 
       // Set darkest allowed colormap value (64)
@@ -1000,7 +999,8 @@ static void R_DoDrawPlane(visplane_t *pl)
         if (minlight < 0)
           minlight = 0;
 
-        dsvars.minzlight = zlight[minlight][MAXLIGHTZ - 1];
+        dsvars.minzlight = pl->tint ? c_zlight[pl->tint][minlight][MAXLIGHTZ - 1]
+                                    : zlight[minlight][MAXLIGHTZ - 1];
       }
 
       if (V_IsSoftwareMode())

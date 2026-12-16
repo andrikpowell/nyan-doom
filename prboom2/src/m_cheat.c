@@ -2130,6 +2130,7 @@ static int M_FindCheats(int key)
   int rc = 0;
   cheatseq_t* cht;
   char char_key;
+  dboolean matchedbefore = false;
   dboolean armed_repeat_this_key = false;
 
   cht_InitCheats();
@@ -2201,44 +2202,49 @@ static int M_FindCheats(int key)
       if (cht->chars_read >= cht->sequence_len &&
           cht->param_chars_read >= -cht->arg)
       {
+        if (!matchedbefore)
+        {
+          matchedbefore = true;
+
           // mark cheat progress "complete"
           cheat_in_progress = false;
 
-        if (cht->param_chars_read)
-        {
-          static char argbuf[CHEAT_ARGS_MAX + 1];
-
-          // process the arg buffer
-          memcpy(argbuf, cht->parameter_buf, -cht->arg);
-          argbuf[-cht->arg] = '\0';
-          cht->func(argbuf);
-
-          // repeatable param-cheat: arm repeat on last param character
-          if (cht->repeatable && cht->arg < 0)
+          if (cht->param_chars_read)
           {
-            repeat_param_cht = cht;
-            repeat_param_need = -cht->arg;
-            memcpy(repeat_param_buf, cht->parameter_buf, repeat_param_need);
-            repeat_param_last = repeat_param_buf[repeat_param_need - 1];
+            static char argbuf[CHEAT_ARGS_MAX + 1];
 
-            armed_repeat_this_key = true;
+            // process the arg buffer
+            memcpy(argbuf, cht->parameter_buf, -cht->arg);
+            argbuf[-cht->arg] = '\0';
+            cht->func(argbuf);
 
-            // Avoid getting stuck in param mode
-            cht->chars_read = 0;
-            cht->param_chars_read = 0;
+            // repeatable param-cheat: arm repeat on last param character
+            if (cht->repeatable && cht->arg < 0)
+            {
+              repeat_param_cht = cht;
+              repeat_param_need = -cht->arg;
+              memcpy(repeat_param_buf, cht->parameter_buf, repeat_param_need);
+              repeat_param_last = repeat_param_buf[repeat_param_need - 1];
 
-            rc = 1;
-            continue;
+              armed_repeat_this_key = true;
+
+              // Avoid getting stuck in param mode
+              cht->chars_read = 0;
+              cht->param_chars_read = 0;
+
+              rc = 1;
+              continue;
+            }
           }
-        }
-        else
-        {
-          // call cheat handler
-          cht->func(cht->arg);
-
-          if (cht->repeatable)
+          else
           {
-            --cht->chars_read;
+            // call cheat handler
+            cht->func(cht->arg);
+
+            if (cht->repeatable)
+            {
+              --cht->chars_read;
+            }
           }
         }
 

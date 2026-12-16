@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 #include "doomstat.h"
+#include "am_map.h"
 #include "p_tick.h"
 #include "p_setup.h"
 #include "p_spec.h"
@@ -37,6 +38,7 @@
 #include "dsda/mapinfo.h"
 
 #include "hexen/a_action.h"
+#include "hexen/p_anim.h"
 #include "hexen/p_acs.h"
 #include "hexen/po_man.h"
 #include "hexen/sn_sonix.h"
@@ -1529,12 +1531,14 @@ static void RestoreMoveFloor(floormove_t *th)
 static void RestorePlatRaise(plat_t *plat)
 {
     plat->sector->floordata = T_PlatRaise;
+    plat->sector->ceilingdata = NULL;
     P_AddActivePlat(plat);
 }
 
 static void RestoreMoveCeiling(ceiling_t *ceiling)
 {
     ceiling->sector->ceilingdata = T_MoveCeiling;
+    ceiling->sector->floordata = NULL;
     P_AddActiveCeiling(ceiling);
 }
 
@@ -1729,6 +1733,38 @@ static void UnarchiveScripts(void)
     }
 }
 
+static void ArchiveLightning(void)
+{
+    SV_WriteLong(LightningLightLevelCount);
+    if (LightningLightLevelCount > 0)
+    {
+        SV_Write(LightningLightLevels,
+                 LightningLightLevelCount * sizeof(*LightningLightLevels));
+    }
+
+    SV_WriteLong(NextLightningFlash);
+    SV_WriteLong(LightningFlash);
+}
+
+static void UnArchiveLightning(void)
+{
+    LightningLightLevelCount = SV_ReadLong();
+    if (LightningLightLevelCount > 0)
+    {
+        size_t size = LightningLightLevelCount * sizeof(*LightningLightLevels);
+
+        LightningLightLevels = Z_MallocLevel(size);
+        SV_Read(LightningLightLevels, size);
+    }
+    else
+    {
+        LightningLightLevels = NULL;
+    }
+
+    NextLightningFlash = SV_ReadLong();
+    LightningFlash = SV_ReadLong();
+}
+
 static void ArchiveMisc(void)
 {
     int ix;
@@ -1738,6 +1774,8 @@ static void ArchiveMisc(void)
     {
         SV_WriteLong(localQuakeHappening[ix]);
     }
+
+    ArchiveLightning();
 }
 
 static void UnarchiveMisc(void)
@@ -1749,6 +1787,8 @@ static void UnarchiveMisc(void)
     {
         localQuakeHappening[ix] = SV_ReadLong();
     }
+
+    UnArchiveLightning();
 }
 
 static void RemoveAllThinkers(void)
@@ -1907,14 +1947,53 @@ static void UnarchiveStats(void)
     SV_Read(&hub_mapstats[gamemap], sizeof(hub_mapstats[gamemap]));
 }
 
+static void ArchiveMapMarkers(void)
+{
+    int i;
+
+    SV_WriteLong(markpointnum);
+
+    for (i = 0; i < markpointnum; ++i)
+    {
+        SV_WriteLong(markpoints[i].x);
+        SV_WriteLong(markpoints[i].y);
+    }
+}
+
+static void UnarchiveMapMarkers(void)
+{
+    int i;
+
+    markpointnum = SV_ReadLong();
+
+    if (markpointnum)
+    {
+        while (markpointnum >= markpointnum_max)
+        {
+            markpoints = Z_Realloc(markpoints,
+                                   (markpointnum_max = markpointnum_max ?
+                                    markpointnum_max * 2 : 16) * sizeof(*markpoints));
+        }
+
+        for (i = 0; i < markpointnum; ++i)
+        {
+            markpoints[i].x = SV_ReadLong();
+            markpoints[i].y = SV_ReadLong();
+            AM_setMarkParams(i);
+        }
+    }
+}
+
 static void dsda_ArchiveExtra(void)
 {
     ArchiveStats(); // save stats per map
+    ArchiveMapMarkers();
 }
 
 static void dsda_UnarchiveExtra(void)
 {
     UnarchiveStats(); // load stats per map
+    UnarchiveMapMarkers();
 }
 
 void SV_SaveMap(void)

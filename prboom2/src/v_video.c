@@ -793,15 +793,24 @@ static int V_StretchY(float y, const stretch_param_t *params)
 //
 //
 
-static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *params, float scale, dboolean precise)
+static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *params,
+                              float scale, dboolean precise, dboolean stretch)
 {
+  int ix;
+  float ix_f;
   int scaled_offset;
   int subpixel_offset;
   float scaled_offset_f;
 
+  if (!stretch)
+  {
+    scaled_offset_f = ceilf(x + offset * scale);
+    return (int)scaled_offset_f;
+  }
+
   // find the pixel for lookups (since they use ints)
-  float ix_f = floorf(x);
-  int ix = (int)ix_f;
+  ix_f = floorf(x);
+  ix = (int)ix_f;
 
   // Scale offset directly for precise / resized patches
   if (precise || scale != 1.0f)
@@ -816,15 +825,24 @@ static int V_GetStretchPatchX(float x, float offset, const stretch_param_t *para
   return V_StretchX(ix + offset, params) + subpixel_offset;
 }
 
-static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *params, float scale, dboolean precise)
+static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *params,
+                              float scale, dboolean precise, dboolean stretch)
 {
+  int iy;
+  float iy_f;
   int scaled_offset;
   int subpixel_offset;
   float scaled_offset_f;
 
+  if (!stretch)
+  {
+    scaled_offset_f = ceilf(y + offset * scale);
+    return (int)scaled_offset_f;
+  }
+
   // find the pixel for lookups (since they use ints)
-  float iy_f = floorf(y);
-  int iy = (int)iy_f;
+  iy_f = floorf(y);
+  iy = (int)iy_f;
 
   // Scale offset directly for precise / resized patches
   if (precise || scale != 1.0f)
@@ -841,23 +859,26 @@ static int V_GetStretchPatchY(float y, float offset, const stretch_param_t *para
 
 static patch_crop_t V_GetPatchStretchCrop(float x, float y, const rpatch_t *patch,
         patch_cropf_t crop, float scale, dboolean precise,
-        stretch_param_t *params, enum patch_translation_e flags)
+        stretch_param_t *params, enum patch_translation_e flags, dboolean stretch)
 {
   patch_crop_t crop_stretch;
   int crop_deltay1 = params->deltay1;
 
-  crop_stretch.top    = V_GetStretchPatchY(y, (float)crop.top, params, scale, precise);
-  crop_stretch.bottom = V_GetStretchPatchY(y, (float)(patch->height - crop.bottom), params, scale, precise);
-  crop_stretch.left   = V_GetStretchPatchX(x, (float)crop.left, params, scale, precise);
-  crop_stretch.right  = V_GetStretchPatchX(x, (float)(patch->width - crop.right), params, scale, precise);
+  crop_stretch.top    = V_GetStretchPatchY(y, (float)crop.top, params, scale, precise, stretch);
+  crop_stretch.bottom = V_GetStretchPatchY(y, (float)(patch->height - crop.bottom), params, scale, precise, stretch);
+  crop_stretch.left   = V_GetStretchPatchX(x, (float)crop.left, params, scale, precise, stretch);
+  crop_stretch.right  = V_GetStretchPatchX(x, (float)(patch->width - crop.right), params, scale, precise, stretch);
 
   if (TOP_ALIGNMENT(flags & VPT_STRETCH_MASK))
     crop_deltay1 += global_patch_top_offset;
 
-  crop_stretch.left   += params->deltax1;
-  crop_stretch.right  += params->deltax2;
-  crop_stretch.top    += crop_deltay1;
-  crop_stretch.bottom += crop_deltay1;
+  if (stretch)
+  {
+    crop_stretch.left   += params->deltax1;
+    crop_stretch.right  += params->deltax2;
+    crop_stretch.top    += crop_deltay1;
+    crop_stretch.bottom += crop_deltay1;
+  }
 
   return crop_stretch;
 }
@@ -876,6 +897,7 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
     int   fuzzheight = 1;
     int   DXI, DYI;
     int   deltay1;
+    dboolean stretch = flags & VPT_STRETCH_MASK;
     R_DrawColumn_f colfunc;
     draw_column_vars_t dcvars;
     draw_vars_t olddrawvars = drawvars;
@@ -903,6 +925,7 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
     drawvars.pitch = screens[scrn].pitch;
 
     if (fuzz) {
+      R_SetFuzzColumnMode();
       colfunc = R_GetDrawColumnFunc(RDC_PIPELINE_FUZZ, RDRAW_FILTER_NONE);
       dcvars.colormap = NULL;
     }
@@ -932,25 +955,28 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
       colfunc = R_GetDrawColumnFunc(RDC_PIPELINE_STANDARD, RDRAW_FILTER_NONE);
     }
 
-    DXI = MAX(1, (int)lroundf(params->video->xstep / scale));
-    DYI = MAX(1, (int)lroundf(params->video->ystep / scale));
+    DXI = MAX(1, (int)lroundf((stretch ? params->video->xstep : FRACUNIT) / scale));
+    DYI = MAX(1, (int)lroundf((stretch ? params->video->ystep : FRACUNIT) / scale));
 
     // Convert crop into stretched screen-space
-    dcvars.crop = V_GetPatchStretchCrop(fx, fy, patch, crop, scale, precise, params, flags);
+    dcvars.crop = V_GetPatchStretchCrop(fx, fy, patch, crop, scale, precise, params, flags, stretch);
 
     // Get full patch bounds for source stepping
-    top     = V_GetStretchPatchY(fy, 0.0f, params, scale, precise);
-    bottom  = V_GetStretchPatchY(fy, (float)patch->height, params, scale, precise) - 1;
-    left    = V_GetStretchPatchX(fx, 0.0f, params, scale, precise);
-    right   = V_GetStretchPatchX(fx, (float)patch->width, params, scale, precise) - 1;
+    top     = V_GetStretchPatchY(fy, 0.0f, params, scale, precise, stretch);
+    bottom  = V_GetStretchPatchY(fy, (float)patch->height, params, scale, precise, stretch) - 1;
+    left    = V_GetStretchPatchX(fx, 0.0f, params, scale, precise, stretch);
+    right   = V_GetStretchPatchX(fx, (float)patch->width, params, scale, precise, stretch) - 1;
 
-    deltay1 = params->deltay1;
+    deltay1 = stretch ? params->deltay1 : 0;
 
     if (TOP_ALIGNMENT(flags & VPT_STRETCH_MASK))
       deltay1 += global_patch_top_offset;
 
-    left   += params->deltax1;
-    right  += params->deltax2;
+    if (stretch)
+    {
+      left   += params->deltax1;
+      right  += params->deltax2;
+    }
     top    += deltay1;
     bottom += deltay1;
 
@@ -1010,8 +1036,8 @@ static void V_DrawPatchStretch(float fx, float fy, int scrn, const rpatch_t *pat
         // This is more precise over the old int method
         else
         {
-          dcvars.yl = V_GetStretchPatchY(fy, (float)post->topdelta, params, scale, precise) + deltay1;
-          dcvars.yh = V_GetStretchPatchY(fy, (float)(post->topdelta + post->length), params, scale, precise) - 1 + deltay1;
+          dcvars.yl = V_GetStretchPatchY(fy, (float)post->topdelta, params, scale, precise, stretch) + deltay1;
+          dcvars.yh = V_GetStretchPatchY(fy, (float)(post->topdelta + post->length), params, scale, precise, stretch) - 1 + deltay1;
         }
         dcvars.edgeslope = post->slope;
 
@@ -1183,6 +1209,8 @@ v_patchinfo_t V_GetMainDrawInfo(int cm, enum patch_translation_e flags, int fade
     patch.colortr = colrngs[CR_SHADOW];
   else if (cm == CR_LIGHTEN)
     patch.colortr = colrngs[CR_LIGHTEN];
+  else if (cm == CR_BRIGHT)
+    patch.colortr = colrngs[CR_BRIGHT];
   else if (cm == CR_DARKEN)
     patch.colortr = &colormaps[0][256 * 15];
   else if (cm < CR_LIMIT)
@@ -1215,7 +1243,7 @@ v_patchinfo_t V_GetShadowDrawInfo(int shadowtype, enum patch_translation_e flags
 
   shadow.shadow_offset = V_GetShadowOffset(shadowtype);
 
-  if (!shadowtype)
+  if (!shadowtype || !shadow.shadow_offset)
   {
     shadow.shadow_offset = 0;
     shadow.active = false;
@@ -1370,7 +1398,7 @@ static void FUNC_V_DrawShaded(int x, int y, int width, int height, int shade)
 { 
   byte* dest;
   const byte *shademap;
-  int ix, iy;
+  int ix;
 
   if (!V_ClipToScreen(FG, &x, &y, &width, &height))
     return;
@@ -1379,10 +1407,30 @@ static void FUNC_V_DrawShaded(int x, int y, int width, int height, int shade)
 
   for (ix = x; ix < x + width; ++ix)
   {
+    int count = height;
     dest = screens[FG].data + y + ix * screens[FG].pitch;
 
-    for (iy = 0; iy < height; ++iy)
-      dest[iy] = shademap[dest[iy]];
+    // [AR] Unroll for more performance
+    while (count >= 8)
+    {
+      dest[0] = shademap[dest[0]];
+      dest[1] = shademap[dest[1]];
+      dest[2] = shademap[dest[2]];
+      dest[3] = shademap[dest[3]];
+      dest[4] = shademap[dest[4]];
+      dest[5] = shademap[dest[5]];
+      dest[6] = shademap[dest[6]];
+      dest[7] = shademap[dest[7]];
+
+      dest += 8;
+      count -= 8;
+    }
+
+    while (count--)
+    {
+      *dest = shademap[*dest];
+      ++dest;
+    }
   }
 }
 
@@ -1398,7 +1446,7 @@ static void FUNC_V_DrawDithered(int x, int y, int width, int height)
     { 1, 1, 0, 1 }
   };
 
-  int ix, iy;
+  int ix;
   const int scale_w = 640;
   const int scale_h = 400;
   const int scale = MAX(1, MIN((SCREENWIDTH + scale_w / 2) / scale_w,
@@ -1410,10 +1458,27 @@ static void FUNC_V_DrawDithered(int x, int y, int width, int height)
   for (ix = x; ix < x + width; ++ix)
   {
     byte *dest = screens[FG].data + y + ix * screens[FG].pitch;
+    const int pattern_x = (ix / scale) % 4;
 
-    for (iy = y; iy < y + height; ++iy, ++dest)
-      if (dither_pattern[(iy / scale) % 2][(ix / scale) % 4])
-        *dest = playpal_darkest;
+    if (dither_pattern[0][pattern_x] && dither_pattern[1][pattern_x])
+    {
+      memset(dest, playpal_darkest, height);
+    }
+    else
+    {
+      int iy = y;
+
+      while (iy < y + height)
+      {
+        const int lines = MIN(scale - iy % scale, y + height - iy);
+
+        if (dither_pattern[(iy / scale) % 2][pattern_x])
+          memset(dest, playpal_darkest, lines);
+
+        dest += lines;
+        iy += lines;
+      }
+    }
   }
 }
 
@@ -1477,7 +1542,7 @@ void V_UpdateStbarColor(void)
   D_MustFillBackScreen();
 }
 
-void V_SetPlayPal(int playpal_i)
+static void V_ApplyPlayPal(int playpal_i)
 {
   dsda_SetPlayPal(playpal_i);
   R_UpdatePlayPal();
@@ -1487,6 +1552,11 @@ void V_SetPlayPal(int playpal_i)
   V_UpdateColormaps();        // Update overlay / gray invuln
   dsda_RefreshTranMaps();     // Update shadows / translucency
   V_UpdateStbarColor();       // Update stbar background color
+}
+
+void V_SetPlayPal(int playpal_i)
+{
+  V_ApplyPlayPal(playpal_i);
 
   if (V_IsOpenGLMode())
   {
@@ -1496,7 +1566,9 @@ void V_SetPlayPal(int playpal_i)
 
 void V_InitPlayPal(void)
 {
-  V_SetPlayPal(playpal_default);
+  V_ApplyPlayPal(playpal_default);
+
+  // Don't flush textures before OpenGL is ready (fix macOS crash)
 }
 
 const byte *dynamic_palette;

@@ -38,6 +38,7 @@
 
 #include <math.h>
 #include <float.h>
+#include <stdlib.h>
 
 #include "gl_opengl.h"
 #include "doomstat.h"
@@ -518,6 +519,7 @@ static void AM_GetFollowPosition(fixed_t *x, fixed_t *y)
 markpoint_t *markpoints = NULL;    // where the points are
 int markpointnum = 0; // next point to be assigned (also number of points now)
 int markpointnum_max = 0;       // killough 2/22/98
+static int pointed_mark_index = -1;
 
 typedef struct
 {
@@ -538,6 +540,16 @@ am_frame_t am_frame;
 
 array_t map_lines;
 array_t map_line_points;
+
+static int AM_FlipX(int x)
+{
+  return (f_x * 2) + (f_w - 1) - x;
+}
+
+static float AM_FlipXFloat(float x)
+{
+  return (float)((f_x * 2) + (f_w - 1)) - x;
+}
 
 static void AM_rotate(fixed_t* x,  fixed_t* y, angle_t a);
 static void AM_rotatePoint(mpoint_t *p);
@@ -646,6 +658,8 @@ void AM_setMarkParams(int num)
 
   markpoints[num].w = 0;
   markpoints[num].h = 0;
+  markpoints[num].scale = FRACUNIT;
+  markpoints[num].prev_scale = FRACUNIT;
 
   snprintf(markpoints[num].label, sizeof(markpoints[num].label), "%d", num);
   for (i = 0; i < (int)strlen(markpoints[num].label); i++)
@@ -858,21 +872,27 @@ static void AM_changeWindowLoc(void)
                    incx, incy);
 }
 
-static void AM_AddMousePan(int x, int y)
+static void AM_AddMousePan(float x, float y)
 {
-  int64_t sensitivity = map_mouse_pan_sensitivity;
-  int64_t dx, dy;
+  double sensitivity = map_mouse_pan_sensitivity;
+  double dx, dy;
+  int64_t panx, pany;
 
   sensitivity += 5;
 
-  dx = sensitivity * x * SCREENWIDTH  / (320 * PAN_MOUSE_SCALE);
-  dy = sensitivity * y * SCREENHEIGHT / (200 * PAN_MOUSE_SCALE);
+  dx = sensitivity * x * SCREENWIDTH  / (320.0 * PAN_MOUSE_SCALE);
+  dy = sensitivity * y * SCREENHEIGHT / (200.0 * PAN_MOUSE_SCALE);
 
-  dx = FTOM((fixed_t)CLAMP(dx, INT_MIN / FRACUNIT, INT_MAX / FRACUNIT));
-  dy = FTOM((fixed_t)CLAMP(dy, INT_MIN / FRACUNIT, INT_MAX / FRACUNIT));
+  dx = CLAMP(dx, (double)INT_MIN / FRACUNIT, (double)INT_MAX / FRACUNIT);
+  dy = CLAMP(dy, (double)INT_MIN / FRACUNIT, (double)INT_MAX / FRACUNIT);
+  panx = FixedMul((fixed_t)lround(dx * FRACUNIT), scale_ftom);
+  pany = FixedMul((fixed_t)lround(dy * FRACUNIT), scale_ftom);
 
-  m_paninc2.x = (fixed_t)CLAMP(m_paninc2.x + dx, INT_MIN, INT_MAX);
-  m_paninc2.y = (fixed_t)CLAMP(m_paninc2.y + dy, INT_MIN, INT_MAX);
+  if (dsda_FlipLevels())
+    panx = -panx;
+
+  m_paninc2.x = (fixed_t)CLAMP(m_paninc2.x + panx, INT_MIN, INT_MAX);
+  m_paninc2.y = (fixed_t)CLAMP(m_paninc2.y + pany, INT_MIN, INT_MAX);
 }
 
 //
@@ -1000,6 +1020,7 @@ static void AM_initVariables(void)
 
   AM_initPlayerTrail();
   AM_SetPlayerArrow();
+  pointed_mark_index = -1;
 
   m_paninc.x = m_paninc.y = m_paninc2.x = m_paninc2.y = 0;
   ftom_zoommul = FRACUNIT;
@@ -1097,6 +1118,7 @@ void AM_clearMarks(void)
   AM_ResetTagHighlight();
 
   markpointnum = 0;
+  pointed_mark_index = -1;
 }
 
 // [Alaux] Clear just the last mark
@@ -1107,6 +1129,35 @@ static void AM_clearLastMark(void)
 
   if (markpointnum)
     markpointnum--;
+
+  pointed_mark_index = -1;
+}
+
+static void AM_clearPointedMark(void)
+{
+  int cleared_mark;
+
+  if (pointed_mark_index < 0 || pointed_mark_index >= markpointnum)
+    return;
+
+  AM_initPlayerTrail();
+  AM_ResetTagHighlight();
+
+  cleared_mark = pointed_mark_index;
+
+  if (cleared_mark < markpointnum - 1)
+  {
+    memmove(markpoints + cleared_mark,
+            markpoints + cleared_mark + 1,
+            (markpointnum - cleared_mark - 1) * sizeof(*markpoints));
+  }
+
+  markpointnum--;
+  pointed_mark_index = -1;
+
+  // Renumber marks
+  for (int i = cleared_mark; i < markpointnum; i++)
+    AM_setMarkParams(i);
 }
 
 void AM_InitParams(void)
@@ -1880,11 +1931,11 @@ dboolean AM_Responder
     }
   }
   // mouse
-  else if (ev->type == ev_mousemotion && (ev->data1.i || ev->data2.i))
+  else if (ev->type == ev_mousemotion && (ev->data1.f || ev->data2.f))
   {
     if (automap_mouse_pan && !automap_follow)
     {
-      AM_AddMousePan(ev->data1.i, ev->data2.i);
+      AM_AddMousePan(ev->data1.f, ev->data2.f);
       return true;
     }
   }
@@ -1899,7 +1950,7 @@ dboolean AM_Responder
   {
     if (!automap_follow)
     {
-      m_paninc.x = M_PANINC_X;
+      m_paninc.x = dsda_FlipLevels() ? -M_PANINC_X : M_PANINC_X;
       return true;
     }
   }
@@ -1907,7 +1958,7 @@ dboolean AM_Responder
   {
     if (!automap_follow)
     {
-      m_paninc.x = -M_PANINC_X;
+      m_paninc.x = dsda_FlipLevels() ? M_PANINC_X : -M_PANINC_X;
       return true;
     }
   }
@@ -2017,13 +2068,20 @@ dboolean AM_Responder
   else if (dsda_InputActivated(dsda_input_map_clear))
   {
     // [Alaux] Clear just the last mark
-    if (markpointnum)
-      AM_clearLastMark();
-
-    if (markpointnum)
-      doom_printf("Cleared spot %d", markpointnum);
+    if (!markpointnum)
+        dsda_AddMessage(s_AMSTR_MARKSCLEARED);
     else
-      dsda_AddMessage(s_AMSTR_MARKSCLEARED);
+    {
+      // [Nugget]
+      const int pmi = pointed_mark_index;
+
+      if (pmi >= 0)
+        AM_clearPointedMark();
+      else
+        AM_clearLastMark();
+
+      doom_printf("Cleared spot %d", (pmi >= 0) ? pmi : markpointnum);
+    }
 
     return true;
   }
@@ -2164,6 +2222,56 @@ static void AM_doFollowPlayer(void)
   AM_SetMapCenter(x, y);
 }
 
+static void AM_updatePointedMark(void)
+{
+  pointed_mark_index = -1;
+
+  if (markpointnum)
+  {
+    // Pointer position
+    const int64_t px = m_x + m_w / 2;
+    const int64_t py = m_y + m_h / 2;
+
+    int64_t min_distance = FTOM(MAX(1, 6 * SCREENWIDTH / 320));
+
+    if (automap_follow)
+      min_distance = MAX(40 << MAPBITS, min_distance);
+
+    for (int i = 0; i < markpointnum; i++)
+    {
+      const int64_t dx = llabs((int64_t)markpoints[i].x - px);
+      const int64_t dy = llabs((int64_t)markpoints[i].y - py);
+      const int64_t distance = MAX(dx, dy);
+
+      if (min_distance >= distance)
+      {
+        min_distance = distance;
+        pointed_mark_index = i;
+      }
+    }
+  }
+}
+
+static void AM_updatePointedMarkScale(void)
+{
+  int i;
+  const fixed_t normal_scale = FRACUNIT;
+  const fixed_t pointed_scale = 6 * FRACUNIT / 5;
+  const fixed_t scale_step = FRACUNIT / 5;
+
+  for (i = 0; i < markpointnum; i++)
+  {
+    const fixed_t target = i == pointed_mark_index ? pointed_scale : normal_scale;
+
+    markpoints[i].prev_scale = markpoints[i].scale;
+
+    if (markpoints[i].scale < target)
+      markpoints[i].scale = MIN(markpoints[i].scale + scale_step, target);
+    else if (markpoints[i].scale > target)
+      markpoints[i].scale = MAX(markpoints[i].scale - scale_step, target);
+  }
+}
+
 //
 // AM_Ticker()
 //
@@ -2190,6 +2298,8 @@ void AM_Ticker (void)
 
   if (stop_zooming && leveltime - zoom_leveltime != 1)
     AM_StopZooming();
+
+  AM_updatePointedMarkScale();
 }
 
 //
@@ -2363,6 +2473,15 @@ static dboolean AM_clipMline
 
     if (outcode1 & outcode2)
       return false; // trivially outside
+  }
+
+  // [Nugget] Flip levels
+  if (dsda_FlipLevels())
+  {
+    fl->a.x = AM_FlipX(fl->a.x);
+    fl->b.x = AM_FlipX(fl->b.x);
+    fl->a.fx = AM_FlipXFloat(fl->a.fx);
+    fl->b.fx = AM_FlipXFloat(fl->b.fx);
   }
 
   return true;
@@ -2894,13 +3013,15 @@ static void AM_drawLineCharacter
   angle_t angle,
   int   color,
   fixed_t x,
-  fixed_t y )
+  fixed_t y,
+  dboolean allow_flip )
 {
   int   i;
   mline_t l;
+  dboolean flip = allow_flip ? dsda_FlipLevels() : false;
 
   if (box_scale && dsda_RevealAutomap() == 2)
-    AM_drawLineCharacter(thingbox_guy, NUMTHINGBOXGUYLINES, box_scale, 0, 0x40000000, mapcolor_p->hitbox, x, y);
+    AM_drawLineCharacter(thingbox_guy, NUMTHINGBOXGUYLINES, box_scale, 0, 0x40000000, mapcolor_p->hitbox, x, y, flip);
 
   if (automap_rotate) angle -= AM_GetViewAngle() - ANG90; // cph
 
@@ -2908,6 +3029,9 @@ static void AM_drawLineCharacter
   {
     l.a.x = lineguy[i].a.x;
     l.a.y = lineguy[i].a.y;
+
+    if (flip)
+      l.a.x = -l.a.x;
 
     if (scale)
     {
@@ -2923,6 +3047,9 @@ static void AM_drawLineCharacter
 
     l.b.x = lineguy[i].b.x;
     l.b.y = lineguy[i].b.y;
+
+    if (flip)
+      l.b.x = -l.b.x;
 
     if (scale)
     {
@@ -3007,7 +3134,7 @@ static void AM_DrawBossActionThings(void)
       else
         AM_SetMPointFloatValue(&p);
 
-      AM_drawLineCharacter(thintriangle_guy, NUMTHINTRIANGLEGUYLINES, scale, 0, angle, mapcolor_p->tagfinder, p.x, p.y);
+      AM_drawLineCharacter(thintriangle_guy, NUMTHINTRIANGLEGUYLINES, scale, 0, angle, mapcolor_p->tagfinder, p.x, p.y, false);
     }
   }
 }
@@ -3034,7 +3161,7 @@ static void AM_drawCameraPlayer(void)
     AM_SetMPointFloatValue(&pt);
 
   AM_drawLineCharacter(camera_guy, NUMCAMERALINES, scale, 0,
-      viewangle, mapcolor_p->sngl, pt.x, pt.y);
+      viewangle, mapcolor_p->sngl, pt.x, pt.y, false);
 }
 
 static void AM_drawPlayers(void)
@@ -3084,9 +3211,9 @@ static void AM_drawPlayers(void)
       AM_SetMPointFloatValue(&pt);
 
     if (dsda_RevealAutomap())
-      AM_drawLineCharacter(cheat_player_arrow, numcheatplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y);
+      AM_drawLineCharacter(cheat_player_arrow, numcheatplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y, false);
     else
-      AM_drawLineCharacter(player_arrow, numplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y);
+      AM_drawLineCharacter(player_arrow, numplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y, false);
     return;
   }
 
@@ -3108,7 +3235,7 @@ static void AM_drawPlayers(void)
       AM_drawLineCharacter (player_arrow, numplyrlines, scale, box_scale, angle,
           p->powers[pw_invisibility] ? 246 /* *close* to black */
           : mapcolor_p->plyr[i], //jff 1/6/98 use default color
-          pt.x, pt.y);
+          pt.x, pt.y, false);
     }
   }
 }
@@ -3522,6 +3649,9 @@ static void AM_ProcessNiceThing(mobj_t* mobj, angle_t angle, fixed_t x, fixed_t 
   fx = CXMTOF_F(x);
   fy = CYMTOF_F(y);
 
+  if (dsda_FlipLevels())
+    fx = AM_FlipXFloat(fx);
+
   shadow_radius = fradius * shadow_scale_factor;
   if (fx + shadow_radius < 0 ||
       fx - shadow_radius > (float)SCREENWIDTH ||
@@ -3532,6 +3662,11 @@ static void AM_ProcessNiceThing(mobj_t* mobj, angle_t angle, fixed_t x, fixed_t 
   }
 
   ang = (rotate ? angle : 0) + (automap_rotate ? ANG90 - AM_GetViewAngle() : 0);
+
+  // Fix icon rotation
+  if (dsda_FlipLevels())
+    ang = (rotate ? ANG180 : 0) - ang;
+
   rot = -(float)ang / (float)(1u << 31) * (float)M_PI;
 
   // shadow will end up drawing underneath
@@ -3790,6 +3925,9 @@ static void AM_DrawNiceThings(void)
     {
       if (markpoints[i].x != -1)
       {
+        fixed_t marker_scale;
+        float marker_radius;
+        unsigned char marker_alpha;
         mpoint_t p = { 0 };
 
         p.x = markpoints[i].x;
@@ -3803,7 +3941,15 @@ static void AM_DrawNiceThings(void)
         p.fx = CXMTOF_F(p.fx);
         p.fy = CYMTOF_F(p.fy);
 
-        gld_AddNiceThing(am_icon_mark, p.fx, p.fy, radius, 0, 255, 255, 0, (unsigned char)anim_flash_level);
+        if (dsda_FlipLevels())
+          p.fx = AM_FlipXFloat(p.fx);
+
+        marker_scale = markpoints[i].prev_scale +
+                       FixedMul(tic_vars.frac, markpoints[i].scale - markpoints[i].prev_scale);
+        marker_radius = radius * marker_scale / FRACUNIT;
+        marker_alpha = (i == pointed_mark_index) ? 255 : (unsigned char)anim_flash_level;
+
+        gld_AddNiceThing(am_icon_mark, p.fx, p.fy, marker_radius, 0, 255, 255, 0, marker_alpha);
       }
     }
   }
@@ -3925,21 +4071,21 @@ static void AM_drawThings(void)
             if (key == automap_key_hexen)
             {
               int hexkey_scale = scale * 2; // Hexen keys are super small
-              AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, hexkey_scale, box_scale, 0, color, p.x, p.y);
+              AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, hexkey_scale, box_scale, 0, color, p.x, p.y, true);
             }
             // hexen puzzle parts
             else if (key == automap_key_puzzle)
             {
-              AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y);
+              AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y, false);
             }
           }
           else if (heretic) // Heretic
           {
-            AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, scale, box_scale, 0, color, p.x, p.y);
+            AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, scale, box_scale, 0, color, p.x, p.y, true);
           }
           else // Doom
           {
-            AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y);
+            AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y, false);
           }
 
           t = t->snext;
@@ -3969,7 +4115,7 @@ static void AM_drawThings(void)
 
         if (color != -1)
         {
-          AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y);
+          AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y, false);
           t = t->snext;
           continue;
         }
@@ -3992,7 +4138,7 @@ static void AM_drawThings(void)
 
       //jff 1/5/98 end added code for keys
       //jff previously entire code
-      AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y);
+      AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y, false);
       t = t->snext;
     }
    }
@@ -4203,10 +4349,22 @@ static void AM_drawMarks(void)
       mx = p.x;
       my = p.y;
 
-      p.x = CXMTOF(p.x) - markpoints[i].w * SCREENWIDTH / 320 / 2;
-      p.y = CYMTOF(p.y) - markpoints[i].h * SCREENHEIGHT / 200 / 2;
-      p.fx = CXMTOF_F(p.fx) - (float)markpoints[i].w * SCREENWIDTH / 320.0f / 2.0f;
-      p.fy = CYMTOF_F(p.fy) - (float)markpoints[i].h * SCREENHEIGHT / 200.0f / 2.0f;
+      p.x = CXMTOF(p.x);
+      p.y = CYMTOF(p.y);
+      p.fx = CXMTOF_F(p.fx);
+      p.fy = CYMTOF_F(p.fy);
+
+      // [Nugget] Flip levels
+      if (dsda_FlipLevels())
+      {
+        p.x = AM_FlipX(p.x);
+        p.fx = AM_FlipXFloat(p.fx);
+      }
+
+      p.x  -= markpoints[i].w * SCREENWIDTH / 320 / 2;
+      p.y  -= markpoints[i].h * SCREENHEIGHT / 200 / 2;
+      p.fx -= (float)markpoints[i].w * SCREENWIDTH / 320.0f / 2.0f;
+      p.fy -= (float)markpoints[i].h * SCREENHEIGHT / 200.0f / 2.0f;
 
       if (p.y < f_y + f_h && p.y + markpoints[i].h * SCREENHEIGHT / 200 >= f_y)
       {
@@ -4214,9 +4372,14 @@ static void AM_drawMarks(void)
         if (dsda_IntConfig(dsda_config_map_marker_style))
         {
           fixed_t digit_size    = FRACUNIT * 2 * SCREENWIDTH / 320;
-          fixed_t digit_scale   = FixedDiv(digit_size, scale_mtof);
-          fixed_t digit_spacing = FixedMul(digit_scale, FRACUNIT*2);
+          fixed_t digit_scale_org   = FixedDiv(digit_size, scale_mtof);
           angle_t digit_angle   = automap_rotate ? (AM_GetViewAngle() - ANG90) : 0;
+
+          fixed_t marker_scale  = markpoints[i].prev_scale +
+                                  FixedMul(tic_vars.frac, markpoints[i].scale - markpoints[i].prev_scale);
+          fixed_t digit_scale = FixedMul(digit_scale_org, marker_scale);
+          fixed_t digit_spacing = FixedMul(digit_scale, FRACUNIT*2);
+          fixed_t digit_step = dsda_FlipLevels() ? -digit_spacing : digit_spacing;
 
           // Center digit on marker
           fixed_t bx = mx;
@@ -4224,18 +4387,26 @@ static void AM_drawMarks(void)
 
           int len = (int)strlen(markpoints[i].label);
           if (len > 1)
-            bx -= (digit_spacing * (len - 1)) / 2;
+            bx -= (digit_step * (len - 1)) / 2;
 
           for (k = 0; k < len; k++)
           {
             int d = markpoints[i].label[k] - '0';
             if ((unsigned)d <= 9)
             {
+              int color = mapcolor_p->marker;
+
+              // Marker Highlight
+              if (i == pointed_mark_index)
+              {
+                color = colrngs[CR_LIGHTEN][color];
+              }
+
               AM_drawLineCharacter(am_digits[d], am_digit_lines[d],
-                                  digit_scale, 0, digit_angle, mapcolor_p->marker,
-                                  bx, by);
+                                  digit_scale, 0, digit_angle, color,
+                                  bx, by, true);
             }
-            bx += digit_spacing;
+            bx += digit_step;
           }
 
           continue;
@@ -4276,7 +4447,18 @@ static void AM_drawMarks(void)
             }
 
             if (AM_GetMarkerCrop(fx, fy, W_CheckNumForName(namebuf), 1.0f, &crop, flags))
-              V_DrawNamePatchPreciseCrop(fx, fy, namebuf, crop, CR_DEFAULT, flags);
+            {
+              int color = CR_DEFAULT;
+
+              // Marker Highlight
+              if (i == pointed_mark_index)
+              {
+                flags |= VPT_COLOR;
+                color += CR_BRIGHT;
+              }
+
+              V_DrawNamePatchPreciseCrop(fx, fy, namebuf, crop, color, flags);
+            }
 
             w += markpoints[i].widths[k] + 1;
             p.x += w * SCREENWIDTH / 320;
@@ -4331,6 +4513,9 @@ static void AM_drawThingSprite(mobj_t *thing, float scale)
 
   p.fx = CXMTOF_F(p.fx);
   p.fy = CYMTOF_F(p.fy);
+
+  if (dsda_FlipLevels())
+    p.fx = AM_FlipXFloat(p.fx);
 
   switch (render_stretch_hud)
   {
@@ -4477,13 +4662,49 @@ static void AM_FlushGLMapLines(void)
   M_ArrayClear(&map_line_points);
 }
 
+void M_ChangeMapTextured(void)
+{
+  map_textured = dsda_IntConfig(dsda_config_map_textured);
+
+  if (in_game && gamestate == GS_LEVEL && V_IsOpenGLMode())
+  {
+    gld_ProcessTexturedMap();
+  }
+}
+
+void M_ChangeMapMultisamling(void)
+{
+  map_use_multisampling = dsda_IntConfig(dsda_config_map_use_multisamling);
+
+  if (!raven && map_use_multisampling && V_IsSoftwareMode())
+  {
+    V_InitFlexTranTable();
+  }
+}
+
+//
+// Automap Line Traces
+//
+
+typedef struct
+{
+  fixed_t x1, y1, x2, y2;
+  int when;
+} amlinetrace_t;
+
+#define MAXAMLINETRACES 64
+
+static amlinetrace_t amlinetraces[MAXAMLINETRACES] = {0};
+static unsigned int start_amlinetrace = 0;
+static unsigned int num_amlinetrace = 0;
+
 static void AM_drawLineTraces(void)
 {
-  for (unsigned short i = 0; i < NUMAMLINETRACES; i++)
+  for (unsigned int i = 0; i < num_amlinetrace; i++)
   {
-    amlinetrace_t *p = &amlinetraces[(cur_amlinetrace + i) % NUMAMLINETRACES];
+    amlinetrace_t *p = &amlinetraces[(start_amlinetrace+i) % MAXAMLINETRACES];
     int fade = (leveltime - p->when) << 1;
-    if (fade < 24 && (p->x1 != p->x2 || p->y1 != p->y2))
+    if (fade >= 0 && fade < 24 && (p->x1 != p->x2 || p->y1 != p->y2))
     {
       int color;
       mline_t pathline = {
@@ -4504,27 +4725,48 @@ static void AM_drawLineTraces(void)
       color = leveltime <= p->when + 1 ? 176 : 78 + fade;
       AM_drawMline(&pathline, color);
     }
+    else
+    {
+      // remove from array; could guarrantee that all traces to be removed
+      // are at the start since amlinetraces is non-decreasing in leveltime
+      start_amlinetrace += 1;
+      start_amlinetrace %= MAXAMLINETRACES;
+      num_amlinetrace--;
+      i--;
+    }
   }
 }
 
-void M_ChangeMapTextured(void)
+void AM_ResetLineTraces(void)
 {
-  map_textured = dsda_IntConfig(dsda_config_map_textured);
-
-  if (in_game && gamestate == GS_LEVEL && V_IsOpenGLMode())
-  {
-    gld_ProcessTexturedMap();
-  }
+  start_amlinetrace = 0;
+  num_amlinetrace = 0;
 }
 
-void M_ChangeMapMultisamling(void)
+amlinetrace_t *AM_addLineTrace(void)
 {
-  map_use_multisampling = dsda_IntConfig(dsda_config_map_use_multisamling);
-
-  if (!raven && map_use_multisampling && V_IsSoftwareMode())
-  {
-    V_InitFlexTranTable();
+  unsigned int next;
+  if (num_amlinetrace == MAXAMLINETRACES) {
+    // max reached, displace earliest trace
+    next = start_amlinetrace;
+    start_amlinetrace += 1;
+    start_amlinetrace %= MAXAMLINETRACES;
+  } else {
+    // expand to next free spot
+    next = (start_amlinetrace + num_amlinetrace) % MAXAMLINETRACES;
+    num_amlinetrace++;
   }
+  return amlinetraces + next;
+}
+
+void AM_DoLineTrace(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+{
+    amlinetrace_t *amlt = AM_addLineTrace();
+    amlt->x1 = x1;
+    amlt->x2 = x2;
+    amlt->y1 = y1;
+    amlt->y2 = y2;
+    amlt->when = leveltime;
 }
 
 //=============================================================================
@@ -4667,6 +4909,8 @@ void AM_Drawer (dboolean minimap)
   AM_drawPlayers();
   if (dsda_IntConfig(dsda_config_map_traces) && dsda_RevealAutomap() == 2)
     AM_drawLineTraces();
+  if (!minimap)
+    AM_updatePointedMark();
   AM_drawThings(); //jff 1/5/98 default double IDDT sprite
   AM_DrawConnections();
   AM_UpdateParallax();

@@ -1080,6 +1080,7 @@ void R_ResetColorMap(void)
 static void R_SetupFrame (player_t *player)
 {
   dboolean HU_CrosshairEnabled(void);
+  const sector_t * sec;
 
   int i, cm;
 
@@ -1112,21 +1113,28 @@ static void R_SetupFrame (player_t *player)
 
   // killough 3/20/98, 4/4/98: select colormap based on player status
 
-  if (player->mo->subsector->sector->colormap)
-    cm = player->mo->subsector->sector->colormap;
-  else if (player->mo->subsector->sector->heightsec != -1)
+  sec = player->mo->subsector->sector;
+
+  if (sec->colormap)
   {
-    const sector_t *s = player->mo->subsector->sector->heightsec + sectors;
-    cm = viewz < s->floorheight ? s->bottommap :
+    cm = sec->colormap;
+  }
+  else if (sec->heightsec != -1)
+  {
+    const sector_t *s = sec->heightsec + sectors;
+    cm = viewz < s->floorheight   ? s->bottommap :
          viewz > s->ceilingheight ? s->topmap :
-         s->midmap;
-    if (cm < 0 || cm > numcolormaps)
-      cm = 0;
+                                    s->midmap;
   }
   else if (dsda_MapFadeTable()) // Hexen Fog - fadetable
     cm = FADETABLE;
-  else
+  else                          // ZDoom Colormap
     cm = map_colormap;
+
+  if (cm < 0 || cm > numcolormaps)
+  {
+    cm = 0;
+  }
 
   //e6y: save previous and current colormap
   boom_cm = cm;
@@ -1311,11 +1319,6 @@ static void R_ApplyChasecam(player_t *player)
 
 static void R_InitDrawScene(void)
 {
-  // Framerate-independent fuzz progression
-  static int fuzzgametic = 0;
-  static int savedfuzzpos = 0;
-  static int savedfuzzpos_scaled = 0;
-
   if (V_IsOpenGLMode())
   {
     // proff 11/99: clear buffers
@@ -1335,17 +1338,7 @@ static void R_InitDrawScene(void)
     }
 
     // Only progress software fuzz offset if the gametic has progressed
-    if (fuzzgametic != gametic)
-    {
-      fuzzgametic = gametic;
-      savedfuzzpos = R_GetFuzzPos();
-      savedfuzzpos_scaled = R_GetFuzzPosScaled();
-    }
-    else
-    {
-      R_SetFuzzPos(savedfuzzpos);
-      R_SetFuzzPosScaled(savedfuzzpos_scaled);
-    }
+    R_UpdateFuzz();
   }
 }
 
@@ -1368,6 +1361,32 @@ static void R_RenderBSPNodes(void)
   if (map_format.zdoom && V_IsOpenGLMode())
   {
     R_ForceRenderPolyObjs();
+  }
+}
+
+// Based on Nugget Doom, but with improved performance
+static void R_ApplyFlipLevelPostProcess(void)
+{
+  int x, y;
+  const int pitch = drawvars.pitch;
+  byte temp[1024];
+
+  byte *left = drawvars.topleft;
+  byte *right = left + (viewwidth - 1) * pitch;
+
+  for (x = 0; x < viewwidth / 2; ++x)
+  {
+    for (y = 0; y < viewheight; y += sizeof(temp))
+    {
+      int count = MIN(viewheight - y, (int)sizeof(temp));
+
+      memcpy(temp, left + y, count);
+      memcpy(left + y, right + y, count);
+      memcpy(right + y, temp, count);
+    }
+
+    left += pitch;
+    right -= pitch;
   }
 }
 
@@ -1396,6 +1415,12 @@ void R_RenderPlayerView (player_t* player)
   DSDA_ADD_CONTEXT(sf_init_scene);
   R_InitDrawScene();
   DSDA_REMOVE_CONTEXT(sf_init_scene);
+
+  // Fix HOMs showing non-flipped levels (Minor performance hit)
+  if (V_IsSoftwareMode()) {
+    if (dsda_FlipLevels())
+      R_ApplyFlipLevelPostProcess();
+  }
 
   FakeNetUpdate();
 
@@ -1426,6 +1451,14 @@ void R_RenderPlayerView (player_t* player)
     DSDA_ADD_CONTEXT(sf_draw_masked);
     R_DrawMasked ();
     DSDA_REMOVE_CONTEXT(sf_draw_masked);
+  }
+
+  if (V_IsSoftwareMode()) {
+    if (dsda_FlipLevels())
+    {
+      R_ApplyFlipLevelPostProcess();
+      R_DrawPlayerSprites(); // Draw psprites after flipped levels
+    }
   }
 
   FakeNetUpdate();

@@ -77,6 +77,9 @@ prboom2/data/lumps/gls_fuzz.lmp
 prboom2/data/lumps/gls_main.lmp
 prboom2/data/lumps/gls_v.lmp
 prboom2/data/lumps/m_colors.lmp
+prboom2/data/lumps/stkeys6.lmp
+prboom2/data/lumps/stkeys7.lmp
+prboom2/data/lumps/stkeys8.lmp
 prboom2/data/graphics/cross1.png -text
 prboom2/data/graphics/cross2.png -text
 prboom2/data/graphics/cross3.png -text
@@ -194,9 +197,6 @@ prboom2/data/graphics/m_palno.png -text
 prboom2/data/graphics/m_palsel.png -text
 prboom2/data/graphics/m_vbox.png -text
 prboom2/data/graphics/stcfn096.png -text
-prboom2/data/graphics/stkeys6.png -text
-prboom2/data/graphics/stkeys7.png -text
-prboom2/data/graphics/stkeys8.png -text
 prboom2/data/graphics/nyanstb1.png -text
 prboom2/data/graphics/nyanstb2.png -text
 prboom2/data/graphics/nyanstb3.png -text

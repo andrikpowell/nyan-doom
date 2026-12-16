@@ -89,6 +89,7 @@ dboolean dsda_DrawNearbySprites(void);
 int dsda_ShowAliveMonsters(void);
 dboolean dsda_ShowDataDisk(void);
 dboolean dsda_AllowMirroredCorpses(void);
+dboolean dsda_FlipLevels(void);
 dboolean dsda_PowerupHideTimes(void);
 dboolean dsda_AllowBlockmapFix(void);
 dboolean dsda_PlayQuitSounds(void);

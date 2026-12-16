@@ -56,6 +56,7 @@
 #include "doomtype.h"
 #include "v_video.h"
 #include "r_draw.h"
+#include "r_fps.h"
 #include "r_things.h"
 #include "r_plane.h"
 #include "r_main.h"
@@ -95,13 +96,13 @@ static SDL_Cursor* cursors[2] = {NULL, NULL};
 dboolean window_focused;
 
 // Window resize state.
-static void ApplyWindowResize(SDL_Event *resize_event);
+static void ApplyWindowResize(void);
 
 static void ActivateMouse(void);
 static void DeactivateMouse(void);
 //static int AccelerateMouse(int val);
 static void UpdatePlaybackMouseTimer(void);
-static void I_ReadMouse(void);
+void I_ReadMouse(void);
 static dboolean MouseIsInWindow(void);
 static dboolean MouseShouldBeGrabbed();
 static void UpdateFocus(void);
@@ -445,7 +446,7 @@ static void I_GetEvent(void)
             break;
           case SDL_EVENT_WINDOW_RESIZED:
           case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-            ApplyWindowResize(Event);
+            ApplyWindowResize();
             break;
           }
         }
@@ -630,8 +631,7 @@ void I_ShowWindow(void)
   SDL_SyncWindow(sdl_window);
 
   // Update viewport after showing window
-  I_SetWindowRect();
-  I_SetViewportRect();
+  ApplyWindowResize();
   show_window = false;
 }
 
@@ -1254,7 +1254,7 @@ void I_SetWindowIcon(void)
 {
 #ifndef _WIN32
   SDL_Surface *surface = SDL_CreateSurfaceFrom(
-    icon_w, icon_h, SDL_PIXELFORMAT_RGBA32, icon_data, icon_w * 4);
+    icon_w, icon_h, SDL_PIXELFORMAT_RGBA8888, (void *)icon_data, icon_w * 4);
 
   if (surface)
   {
@@ -1277,6 +1277,9 @@ void I_InitGraphics(void)
 
     /* Set the video mode */
     I_UpdateVideoMode();
+
+    // Mouse motion is based on SDL_GetRelativeMouseState() values only.
+    SDL_SetEventEnabled(SDL_EVENT_MOUSE_MOTION, false);
 
     //e6y: setup the window title
     I_SetWindowCaption();
@@ -1334,6 +1337,12 @@ void I_UpdateVideoMode(void)
     I_InitScreenResolution();
     reuse_window = (was_opengl == V_IsOpenGLMode());
 
+#ifdef __APPLE__
+    // [AR] Look macOS doesn't like reusing the window :/
+    // Let's just force macOS to always recreate the window
+    reuse_window = false;
+#endif
+
     // [AR] Fix fullscreen option not applying on first change
     if (reuse_window && !desired_fullscreen && (SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_FULLSCREEN))
     {
@@ -1341,20 +1350,25 @@ void I_UpdateVideoMode(void)
       SDL_SyncWindow(sdl_window);
     }
 
-    if (sdl_glcontext && !reuse_window) SDL_GL_DestroyContext(sdl_glcontext);
     if (screen) SDL_DestroySurface(screen);
     if (screen_palette) SDL_DestroyPalette(screen_palette);
     if (sdl_texture_fallback) SDL_DestroyTexture(sdl_texture_fallback);
     if (sdl_texture) SDL_DestroyTexture(sdl_texture);
-    if (sdl_renderer && !reuse_window) SDL_DestroyRenderer(sdl_renderer);
-    if (!reuse_window) SDL_DestroyWindow(sdl_window);
 
     if (!reuse_window)
     {
+      if (sdl_glcontext) SDL_GL_DestroyContext(sdl_glcontext);
+      if (sdl_renderer) SDL_DestroyRenderer(sdl_renderer);
       sdl_renderer = NULL;
-      sdl_window = NULL;
       sdl_glcontext = NULL;
     }
+
+    if (!reuse_window)
+    {
+      SDL_DestroyWindow(sdl_window);
+      sdl_window = NULL;
+    }
+
     screen = NULL;
     screen_palette = NULL;
     sdl_texture_fallback = NULL;
@@ -1379,19 +1393,13 @@ void I_UpdateVideoMode(void)
   window_w = SCREENWIDTH * screen_multiply;
   window_h = ACTUALHEIGHT * screen_multiply;
 
-// [AR] Fix macos fullscreen "notch" bounds
-#ifdef __APPLE__
-  if (desired_fullscreen && !exclusive_fullscreen)
+  // [AR] Let SDL determine the fullscreen "draw area"
+  // This addresses macOS fullscreen Spaces and "notch" screens
+  if (desired_fullscreen)
   {
-    SDL_Rect usable_bounds;
-
-    if (SDL_GetDisplayUsableBounds(sdl_video_display_id, &usable_bounds))
-    {
-      window_w = usable_bounds.w;
-      window_h = usable_bounds.h;
-    }
+    init_flags |= SDL_WINDOW_FULLSCREEN;
+    init_flags &= ~SDL_WINDOW_HIDDEN;
   }
-#endif
 
   x = SDL_WINDOWPOS_CENTERED_DISPLAY(sdl_video_display_id);
   y = SDL_WINDOWPOS_CENTERED_DISPLAY(sdl_video_display_id);
@@ -1405,13 +1413,14 @@ void I_UpdateVideoMode(void)
     }
   }
 
-  if (desired_fullscreen)
-    init_flags |= SDL_WINDOW_FULLSCREEN;
-
   if (reuse_window)
   {
     SDL_SetWindowMinimumSize(sdl_window, 1, 1);
-    SDL_SetWindowSize(sdl_window, window_w, window_h);
+
+    // [AR] Force a resize on windowed mode and not fullscreen
+    // MacOS needs this for fullscreen to fit correctly
+    if (!desired_fullscreen)
+      SDL_SetWindowSize(sdl_window, window_w, window_h);
   }
   else
   {
@@ -1443,7 +1452,6 @@ void I_UpdateVideoMode(void)
     if (!sdl_glcontext)
       sdl_glcontext = SDL_GL_CreateContext(sdl_window);
 
-    SDL_SetWindowMinimumSize(sdl_window, SCREENWIDTH, ACTUALHEIGHT);
   }
   else
   {
@@ -1454,7 +1462,6 @@ void I_UpdateVideoMode(void)
 
     SDL_SetRenderVSync(sdl_renderer, render_vsync ? 1 : 0);
 
-    SDL_SetWindowMinimumSize(sdl_window, SCREENWIDTH, ACTUALHEIGHT);
     SDL_SetRenderLogicalPresentation(
       sdl_renderer, SCREENWIDTH, ACTUALHEIGHT,
       integer_scaling ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
@@ -1492,6 +1499,9 @@ void I_UpdateVideoMode(void)
       SDL_SetTextureScaleMode(sdl_texture_fallback, SDL_SCALEMODE_NEAREST);
     }
   }
+
+  if (!desired_fullscreen)
+    SDL_SetWindowMinimumSize(sdl_window, SCREENWIDTH, ACTUALHEIGHT);
 
   // When creating the window, its not allowed to set a position in a different display
   // This allows that
@@ -1605,7 +1615,7 @@ void I_UpdateVideoMode(void)
   src_rect.w = V_IsSoftwareMode() ? SCREENHEIGHT : SCREENWIDTH;
   src_rect.h = V_IsSoftwareMode() ? SCREENWIDTH  : SCREENHEIGHT;
 
-  if (!reuse_window)
+  if (!reuse_window && (SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_HIDDEN))
     show_window = true;
 }
 
@@ -1621,34 +1631,6 @@ static void DeactivateMouse(void)
   SDL_SetWindowRelativeMouseMode(sdl_window, false);
 }
 
-// Interpolates mouse input to mitigate stuttering
-static void CorrectMouseStutter(int *x, int *y)
-{
-  static int x_remainder_old, y_remainder_old;
-  int x_remainder, y_remainder;
-  fixed_t fractic, correction_factor;
-
-  if (!dsda_IntConfig(dsda_config_mouse_stutter_correction))
-  {
-    return;
-  }
-
-  fractic = (fixed_t)dsda_TickElapsedTime();
-
-  *x += x_remainder_old;
-  *y += y_remainder_old;
-
-  correction_factor = FixedDiv(fractic, fractic + 1000000 / TICRATE);
-
-  x_remainder = FixedMul(*x, correction_factor);
-  *x -= x_remainder;
-  x_remainder_old = x_remainder;
-
-  y_remainder = FixedMul(*y, correction_factor);
-  *y -= y_remainder;
-  y_remainder_old = y_remainder;
-}
-
 static void UpdatePlaybackMouseTimer(void)
 {
   if (demoplayback && !menuactive && mouse_hide_timer > 0 && !dsda_SkipMode())
@@ -1660,7 +1642,7 @@ static void UpdatePlaybackMouseTimer(void)
 //
 // This is to combine all mouse movement for a tic into one mouse
 // motion event.
-static void I_ReadMouse(void)
+void I_ReadMouse(void)
 {
   if (!mouse_enabled)
     return;
@@ -1675,19 +1657,16 @@ static void I_ReadMouse(void)
   if (window_focused)
   {
     float mouse_x, mouse_y;
-    int x, y;
 
+    SDL_PumpEvents();
     SDL_GetRelativeMouseState(&mouse_x, &mouse_y);
-    x = (int)mouse_x;
-    y = (int)mouse_y;
-    CorrectMouseStutter(&x, &y);
 
-    if (x != 0 || y != 0)
+    if (mouse_x != 0.0f || mouse_y != 0.0f)
     {
       event_t event;
       event.type = ev_mousemotion;
-      event.data1.i = x;
-      event.data2.i = -y;
+      event.data1.f = mouse_x;
+      event.data2.f = -mouse_y;
 
       D_PostEvent(&event);
 
@@ -1812,7 +1791,7 @@ void UpdateGrab(void)
   currently_grabbed = grab;
 }
 
-static void ApplyWindowResize(SDL_Event *resize_event)
+static void ApplyWindowResize(void)
 {
   I_SetWindowRect();
   I_SetViewportRect();
@@ -1821,6 +1800,7 @@ static void ApplyWindowResize(SDL_Event *resize_event)
     return;
 
   dsda_GLSetRenderViewportParams();
+  dsda_GLSetRenderViewport();
 }
 
 void I_SetWindowRect()

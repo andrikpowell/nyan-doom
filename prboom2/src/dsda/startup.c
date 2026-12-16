@@ -769,7 +769,7 @@ void dsda_HereticStartup(void)
   }
 
   I_ShowWindow();
-  TXT_PreInit(I_GetSDLWindow(), I_GetSDLRenderer(), V_IsOpenGLMode());
+  TXT_PreInit(I_GetSDLWindow(), I_GetSDLRenderer(), dsda_IntConfig(dsda_config_integer_scaling), V_IsOpenGLMode());
 
   if (!TXT_Init())
   {

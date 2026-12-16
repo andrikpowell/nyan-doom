@@ -30,7 +30,7 @@
 
 typedef int (*TxtSDLEventCallbackFunc)(SDL_Event *event, void *user_data);
 
-void TXT_PreInit(SDL_Window *preset_window, SDL_Renderer *preset_renderer, int opengl);
+void TXT_PreInit(SDL_Window *preset_window, SDL_Renderer *preset_renderer, int integer_scaling, int opengl);
 
 typedef struct
 {

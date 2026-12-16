@@ -992,7 +992,7 @@ static void P_KillMobj(mobj_t *source, mobj_t *inflictor, mobj_t *target, method
         }
         else
         {
-            // TODO: tenuous "activate own death specials" mapinfo flag
+            // MAPINFO_TODO: tenuous "activate own death specials" mapinfo flag
             map_format.execute_line_special(target->special, target->special_args, NULL, 0, target);
         }
     }

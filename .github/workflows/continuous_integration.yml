@@ -70,7 +70,9 @@ jobs:
             release: true
             package_name: "linux_gcc"
             shell: bash
-            artifact-path: build/*.appimage
+            artifact-path: |
+              build/*.appimage
+              build/*.appimage.zsync
 
           - name: "macOS arm64 (brew)"
             os: macos-latest
@@ -112,12 +114,11 @@ jobs:
           sudo apt-get upgrade
           sudo apt-get install -y \
             gcc \
+            g++ \
             ninja-build \
             pkg-config \
             libxmp-dev \
             libebur128-dev \
-            libfluidsynth-dev \
-            fluidsynth \
             libgl-dev \
             libglu1-mesa-dev \
             libmad0-dev \
@@ -130,13 +131,47 @@ jobs:
             zipmerge \
             ziptool
 
-      - name: Install SDL3 (Linux)
+      - name: Build and Install SDL (Linux)
         if: runner.os == 'Linux'
+        id: setup-sdl
         uses: libsdl-org/setup-sdl@main
         with:
-          version: 3.4.0
-          cmake-generator: Ninja
           install-linux-dependencies: true
+          version: 3-latest
+          build-type: RelWithDebInfo
+          pre-release: false
+          add-to-environment: true
+
+      # we need a newer fluidsynth that doesn't depend on glib
+      # which causes issues for sdl
+      - name: Fetch FluidSynth (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v7
+        with:
+          repository: FluidSynth/fluidsynth
+          ref: v2.6.2
+          submodules: recursive
+          path: fluidsynth
+
+      - name: Configure FluidSynth (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S fluidsynth -B fluidsynth-build \
+            -GNinja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -Denable-systemd=OFF \
+            -Denable-readline=OFF \
+            -Denable-dbus=OFF \
+            -Denable-pulseaudio=OFF \
+            -DCMAKE_INSTALL_PREFIX="${{ runner.temp }}/fluidsynth-install"
+
+      - name: Build FluidSynth (Linux)
+        if: runner.os == 'Linux'
+        run: cmake --build fluidsynth-build
+
+      - name: Install FluidSynth (Linux)
+        if: runner.os == 'Linux'
+        run: cmake --install fluidsynth-build
 
       - name: Install Dependencies (macOS)
         if: runner.os == 'macOS'
@@ -153,6 +188,8 @@ jobs:
           restore-keys: vcpkg-${{ matrix.config.triplet }}-
 
       - name: Configure
+        env:
+          CMAKE_PREFIX_PATH: ${{ runner.temp }}/fluidsynth-install
         run: >-
           cmake -S prboom2
           -B build
@@ -204,8 +241,16 @@ jobs:
             ${{ github.workspace }}/vcpkg_downloads
           key: vcpkg-${{ matrix.config.triplet }}-${{ hashFiles('prboom2/vcpkg.json') }}
 
+      - name: Package (Linux)
+        if: ${{ matrix.config.package_name && runner.os == 'Linux' }}
+        env:
+          LD_LIBRARY_PATH: ${{ runner.temp }}/fluidsynth-install/lib:${{ env.LD_LIBRARY_PATH }}
+        run: |
+          cd build
+          cpack -DLINUXDEPLOY_ADDITIONAL_ARGS="--library=${{ steps.setup-sdl.outputs.prefix }}/lib/libSDL3.so.0"
+
       - name: Package
-        if: ${{ matrix.config.package_name }}
+        if: ${{ matrix.config.package_name && runner.os != 'Linux' }}
         run: |
           cd build
           cpack

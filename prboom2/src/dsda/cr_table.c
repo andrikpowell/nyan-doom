@@ -264,6 +264,7 @@ static const cr_variants_t cr_variants[] = {
   { 0,          1.0 }, // normal
   { CR_DARKEN,  0.5 }, // dark
   { CR_LIGHTEN, 1.4 }, // light
+  { CR_BRIGHT,  2.8 }, // bright
 };
 
 byte* dsda_GenerateCRTable(void) {
@@ -294,7 +295,7 @@ byte* dsda_GenerateCRTable(void) {
         int target_r, target_g, target_b;
 
         // Preserve the source hue when brightening without a color translation.
-        if (variant->offset == CR_LIGHTEN && cr_i == CR_DEFAULT) {
+        if ((variant->offset == CR_LIGHTEN || variant->offset == CR_BRIGHT) && cr_i == CR_DEFAULT) {
           target_r = playpal[orig_i * 3 + 0];
           target_g = playpal[orig_i * 3 + 1];
           target_b = playpal[orig_i * 3 + 2];

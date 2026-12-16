@@ -39,7 +39,7 @@ typedef enum {
 
 static int dsda_DeathUseAction(void)
 {
-  // TODO: possible "allow respawn" mapinfo flag
+  // MAPINFO_TODO: possible "allow respawn" mapinfo flag
   dboolean mapinfo_respawn = skill_info.flags & SI_PLAYER_RESPAWN;
   dboolean typing_cheat    = casual_play && cheat_in_progress;
 

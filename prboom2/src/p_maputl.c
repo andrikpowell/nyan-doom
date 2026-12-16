@@ -44,6 +44,7 @@
 #include "lprintf.h"
 #include "g_game.h"
 #include "g_overflow.h"
+#include "am_map.h"
 #include "e6y.h"//e6y
 
 #include "dsda/configuration.h"
@@ -936,9 +937,6 @@ dboolean P_TraverseIntercepts(traverser_t func, fixed_t maxfrac)
   return true;                  // everything was traversed
 }
 
-amlinetrace_t amlinetraces[NUMAMLINETRACES] = {0};
-unsigned int cur_amlinetrace = 0;
-
 //
 // P_PathTraverse
 // Traces a line from x1,y1 to x2,y2,
@@ -961,15 +959,8 @@ dboolean P_PathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2,
   int     mapxstep, mapystep;
   int     count;
 
-	if (dsda_IntConfig(dsda_config_map_traces) && !(flags & PT_NOAUTOMAPTRACE))
-	{
-		amlinetraces[cur_amlinetrace].x1 = x1;
-		amlinetraces[cur_amlinetrace].x2 = x2;
-		amlinetraces[cur_amlinetrace].y1 = y1;
-		amlinetraces[cur_amlinetrace].y2 = y2;
-		amlinetraces[cur_amlinetrace].when = leveltime;
-		cur_amlinetrace = (cur_amlinetrace + 1) % NUMAMLINETRACES;
-	}
+  if (dsda_IntConfig(dsda_config_map_traces) && !(flags & PT_NOAUTOMAPTRACE))
+    AM_DoLineTrace(x1, y1, x2, y2);
 
   validcount++;
   intercept_p = intercepts;

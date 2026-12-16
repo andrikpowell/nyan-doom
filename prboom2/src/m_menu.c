@@ -2435,6 +2435,9 @@ static dboolean M_DependantDisabled(const setup_menu_t* s)
 }
 
 int M_GetComplevel(void) {
+  if (doom_v11 || raven)
+    return doom_12_compatibility;
+
   if (dsda_Arg(dsda_arg_complevel)->found)
   {
     int level = dsda_CompatibilityLevel();
@@ -3541,11 +3544,11 @@ static int M_SetupSettingColor(const setup_menu_t *s, menu_flags_t flags)
 {
   int color = GetOptionColor(flags);
 
-  if (flags & (S_CRCHOICE | S_CRBLOOD))
+  if (flags & (S_CRITEM | S_CRCHOICE | S_CRBLOOD))
   {
     int value = M_SetupChoiceValue(s);
 
-    if (flags & S_CRCHOICE)
+    if (flags & (S_CRITEM | S_CRCHOICE))
       color = value;
     else if (value >= 0 && value < arrlen(blood_colors))
       color = blood_colors[value];
@@ -4639,7 +4642,7 @@ setup_menu_t keys_toggles_settings[] = {
   { "FPS",                  S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_fps },
   { "Show Alive Monsters",  S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_showalive },
   { "Show Target's Health", S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0, dsda_input_target_health },
-  { "Free Camera",          S_INPUT|S_NYAN, m_scrn, g_all, MS_X, 0,  nyan_input_freecamera },
+  { "Free Camera",          S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0,  nyan_input_freecamera },
   EMPTY_LINE,
   TITLE("Cycle", MS_X),
   { "Cycle Input Profile",  S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_cycle_profile },
@@ -4732,6 +4735,7 @@ setup_menu_t keys_cheats_settings[] =
   { "Chicken", S_INPUT, m_scrn, g_raven, KB_X, 0, dsda_input_chicken },
   { "No Target", S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_notarget },
   { "Freeze", S_INPUT, m_scrn, g_all, KB_X, 0, dsda_input_freeze },
+  { "Interactive Camera", S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0, dsda_input_camera },
   { "Basilisk", S_INPUT|S_NYAN, m_scrn, g_all, KB_X, 0, dsda_input_basilisk },
 
   PREV_PAGE(keys_inventory_settings),
@@ -5407,7 +5411,6 @@ setup_menu_t gen_device_settings[] = {
   { "Enable Mouse", S_YESNO, m_conf, g_all, G2_X, dsda_config_use_mouse },
   { "Vertical Mouse Movement", S_YESNO, m_conf, g_all, G2_X, dsda_config_vertmouse, 0, empty_list, DEPEND(dsda_config_use_mouse, true) },
   { "Invert Look", S_YESNO, m_conf, g_all, G2_X, dsda_config_movement_mouseinvert, 0, empty_list, DEPEND(dsda_config_use_mouse, true) },
-  { "Mouse Menu Navigation", S_YESNO, m_conf, g_all, G2_X, dsda_config_mouse_menu_navigation },
   FUNC_DEPEND("Mouse Options", 0, g_all, G2_X, M_Sub_Mouse, dsda_config_use_mouse, true),
   EMPTY_LINE,
   { "Enable Gamepad", S_YESNO, m_conf, g_all, G2_X, dsda_config_use_game_controller },
@@ -5513,7 +5516,7 @@ setup_menu_t* audio_settings[] =
 };
 
 setup_menu_t audio_adv_settings[] = {
-  { "Music Auto Gain", S_YESNO, m_conf, g_all, G3_X, dsda_config_music_auto_gain },
+  { "Music Auto Gain", S_YESNO, m_conf, g_all, G_X, dsda_config_music_auto_gain },
   EMPTY_LINE,
   { "Number of Sound Channels", S_THERMO, m_conf, g_all, G_X, dsda_config_snd_channels },
   EMPTY_LINE,
@@ -5580,9 +5583,7 @@ setup_menu_t mouse_adv_settings[] = {
   { "Dbl-Click As Use", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_doubleclick_as_use },
   { "Vertical Mouse Movement", S_YESNO, m_conf, g_all, G3_X, dsda_config_vertmouse },
   { "Carry Fractional Tics", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_carrytics },
-  { "Mouse Stutter Correction", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_stutter_correction },
-  EMPTY_LINE,
-  { "Mouse Menu Navigation", S_YESNO, m_conf, g_all, G2_X, dsda_config_mouse_menu_navigation },
+  { "Raw Mouse Input", S_YESNO, m_conf, g_all, G3_X, dsda_config_mouse_raw_input },
 
   FINAL_ENTRY
 };
@@ -5841,6 +5842,7 @@ setup_menu_t display_nyan_settings[] = {
   { "Fuzz Scale at Distance", S_CHOICE | S_NYAN, m_conf, g_doom, G_X, dsda_config_fuzzscale, 0, fuzz_scale_list, DEPEND(dsda_config_videomode, SOFTWARE_MODE) },
   { "Enhanced Lite Amp Effect", S_YESNO | S_NYAN, m_conf, g_doom, G_X, dsda_config_enhanced_liteamp },
   { "Flashing Item Bonuses", S_YESNO | S_NYAN, m_conf, g_doom, G_X, nyan_config_item_bonus_flash },
+  { "Flip Levels", S_YESNO | S_NYAN, m_conf, g_all, G_X, nyan_config_flip_levels },
   EMPTY_LINE_ADV(g_doom),
   { "Colored Blood", S_CHOICE | S_NYAN, m_conf, g_doom, G_X, nyan_config_colored_blood, 0, colored_blood_list },
   FUNC_EXCLUDE("Customize", S_NYAN, g_doom, G_X, M_Sub_ColoredBlood, nyan_config_colored_blood, false),
@@ -6496,15 +6498,21 @@ setup_menu_t* crosshair_settings[] =
 static const char *crosshair_str[] =
   { "none", "cross", "angle", "dot", "small", "slim", "tiny", "big", "fancy 1", "fancy 2", NULL };
 
-#define HUD_X 245
+#define HUD_X 215
 
 #define CROSSHAIR_ON  0, empty_list, EXCLUDE(dsda_config_hudadd_crosshair, 0)
+
+DEPEND_LIST(crosshair_size_list,
+  EXC(dsda_config_hudadd_crosshair, 0),
+  DEP(dsda_config_hudadd_crosshair_scale, true)
+);
 
 setup_menu_t display_crosshair_settings[] =
 {
   { "Enable Crosshair", S_CHOICE, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair, 0, crosshair_str },
   { "Scale Crosshair", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_scale, CROSSHAIR_ON },
-  { "Change Color By Player Health", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_health, CROSSHAIR_ON },
+  { "Crosshair Size", S_THERMO | S_THERMO_MED | S_PERC, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_size, 0, empty_list, DEPEND_MULTI(crosshair_size_list), .thermo_step = 10 },
+  { "Change Color By Player HP", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_health, CROSSHAIR_ON },
   { "Change Color On Target", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_target, CROSSHAIR_ON },
   { "Lock Crosshair On Target", S_YESNO, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_lock_target, CROSSHAIR_ON },
   { "Default Color", S_CHOICE | S_CRITEM, m_conf, g_all, HUD_X, dsda_config_hudadd_crosshair_color, 0, color_list, EXCLUDE(dsda_config_hudadd_crosshair, 0) },
@@ -9795,6 +9803,7 @@ dboolean M_Responder(event_t* ev) {
     if (setup_active)
       menu_mouse_setup_scroll = KEYBOARD_NAV;
 
+    M_MouseMotionReset();
     M_MouseClearMainHover();
     M_MouseClearTabHover();
   }

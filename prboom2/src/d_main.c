@@ -439,6 +439,9 @@ void D_Display (fixed_t frac)
   if (!I_StartDisplay())
     return;
 
+  if (D_UseFastMouseInput() && dsda_AllowMouse())
+    I_ReadMouse();
+
   if (setsizeneeded) {               // change the view size if needed
     R_ExecuteSetViewSize();
     oldgamestate = GS_DEFAULT;            // force background redraw
@@ -2120,6 +2123,7 @@ static void D_DoomMainSetup(void)
   started_demo = dsda_Flag(dsda_arg_record) || dsda_Flag(dsda_arg_recordfromto) ||
   dsda_Flag(dsda_arg_playdemo) || dsda_Flag(dsda_arg_timedemo) || dsda_Flag(dsda_arg_fastdemo);
 
+  // Port wad must come after HandlePlayback (can change wad load order)
   D_AddFile(port_wad_file, source_port_wad);
 
   // add wad files from autoload directory before wads from -file parameter

@@ -146,6 +146,8 @@ typedef struct
 {
  fixed_t x, y;
  fixed_t w, h;
+ fixed_t scale;
+ fixed_t prev_scale;
 
  char label[16];
  int widths[16];
@@ -224,5 +226,8 @@ typedef enum
 } map_player_arrow_t;
 
 void AM_SetPlayerArrow(void);
+
+void AM_DoLineTrace(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
+void AM_ResetLineTraces(void);
 
 #endif

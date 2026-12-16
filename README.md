@@ -21,6 +21,7 @@
 [![Top Language](https://img.shields.io/github/languages/top/andrikpowell/nyan-doom.svg)](https://github.com/andrikpowell/nyan-doom)
 <br>
 [![Stars](https://img.shields.io/github/stars/andrikpowell/nyan-doom.svg?style=flat&logo=github)](https://github.com/andrikpowell/nyan-doom/stargazers)
+[![DoomWorld](https://img.shields.io/badge/DoomWorld-Thread-blue)](https://www.doomworld.com/forum/topic/145913)
 [![Discord](https://img.shields.io/discord/1053356270767308810?logoColor=white&logo=discord&label=Discord)](http://discordapp.com/invite/aXtCVYw83k)
 <br>
 

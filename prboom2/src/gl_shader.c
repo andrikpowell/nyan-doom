@@ -558,11 +558,14 @@ void glsl_SetTextureDims(int unit, unsigned int width, unsigned int height)
   }
 }
 
+#define NO_COLORMAP (-1.0)
+
 enum
 {
   MAIN_UNIF_TEX,
   MAIN_UNIF_COLORMAP,
   MAIN_UNIF_LIGHTLEVEL,
+  MAIN_UNIF_PSPRITECOLORMAP,
   MAIN_UNIF_FADE_MODE
 };
 
@@ -587,6 +590,7 @@ static const shader_info_t main_info =
     UNIF(MAIN_UNIF_TEX, "tex", UNIF_TEX0),
     UNIF(MAIN_UNIF_COLORMAP, "colormap", UNIF_TEX2),
     UNIF(MAIN_UNIF_LIGHTLEVEL, "lightlevel", UNIF_1F),
+    UNIF(MAIN_UNIF_PSPRITECOLORMAP, "pspritecolormap", UNIF_1F),
     UNIF(MAIN_UNIF_FADE_MODE, "fade_mode", UNIF_1I),
     UNIF_END
   }
@@ -628,6 +632,7 @@ void glsl_PushMainShader(void)
   int mode = dsda_IntConfig(dsda_config_gl_fade_mode);
 
   glsl_ShaderPush(sh_main,
+                  MAIN_UNIF_PSPRITECOLORMAP, NO_COLORMAP,
                   MAIN_UNIF_FADE_MODE, mode,
                   UNIF_VAL_END);
 }
@@ -640,6 +645,16 @@ void glsl_PopMainShader(void)
 void glsl_SetLightLevel(float lightlevel)
 {
   glsl_ShaderUniform(sh_main, MAIN_UNIF_LIGHTLEVEL, lightlevel);
+}
+
+void glsl_SetPSpriteLightColormap(int lightcolormap)
+{
+  glsl_ShaderUniform(sh_main, MAIN_UNIF_PSPRITECOLORMAP, (float)lightcolormap);
+}
+
+void glsl_ClearPSpriteLightColormap(void)
+{
+  glsl_ShaderUniform(sh_main, MAIN_UNIF_PSPRITECOLORMAP, NO_COLORMAP);
 }
 
 void glsl_PushFuzzShader(int tic, int sprite, float ratio)

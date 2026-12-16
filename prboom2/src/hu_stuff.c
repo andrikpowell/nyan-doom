@@ -43,6 +43,7 @@
 #include "deh/strings.h"   /* Ty 03/27/98 - externalization of mapnamesx arrays */
 #include "g_game.h"
 #include "r_main.h"
+#include "r_fps.h"
 #include "p_inter.h"
 #include "p_tick.h"
 #include "p_map.h"
@@ -156,6 +157,7 @@ static const char *crosshair_nam[HU_CROSSHAIRS] =
 
 static int hudadd_crosshair;
 static int hudadd_crosshair_scale;
+static float hudadd_crosshair_size;
 static int hudadd_crosshair_health;
 static int hudadd_crosshair_target;
 static int hudadd_crosshair_lock_target;
@@ -163,6 +165,7 @@ static int hudadd_crosshair_lock_target;
 void HU_InitCrosshair(void)
 {
   hudadd_crosshair_scale = dsda_IntConfig(dsda_config_hudadd_crosshair_scale);
+  hudadd_crosshair_size = hudadd_crosshair_scale ? (dsda_IntConfig(dsda_config_hudadd_crosshair_size) / 100.0f) : 1.0f;
   hudadd_crosshair_health = dsda_IntConfig(dsda_config_hudadd_crosshair_health);
   hudadd_crosshair_target = dsda_IntConfig(dsda_config_hudadd_crosshair_target);
   hudadd_crosshair_lock_target = dsda_IntConfig(dsda_config_hudadd_crosshair_lock_target);
@@ -207,6 +210,11 @@ void SetCrosshairTarget(void)
       int top, bottom, h;
       stretch_param_t *params = dsda_StretchParams(crosshair.flags);
 
+      if (dsda_FlipLevels())
+      {
+        winx = 2 * viewwindowx + viewwidth - winx;
+      }
+
       if (V_IsSoftwareMode())
       {
         winy += (float)(viewheight/2 - centery);
@@ -216,7 +224,7 @@ void SetCrosshairTarget(void)
       h = crosshair.h;
       if (hudadd_crosshair_scale)
       {
-        h = h * params->video->height / 200;
+        h = (int)(h * hudadd_crosshair_size * params->video->height / 200);
       }
       bottom = top - viewheight + h;
       winy = CLAMP(winy, bottom, top);
@@ -228,8 +236,8 @@ void SetCrosshairTarget(void)
       }
       else
       {
-        crosshair.target_screen_x = (winx - params->deltax1) * 320.0f / params->video->width - (crosshair.w / 2);
-        crosshair.target_screen_y = 200 - (winy - params->deltay1) * 200.0f / params->video->height - (crosshair.h / 2);
+        crosshair.target_screen_x = (winx - params->deltax1) * 320.0f / params->video->width - (crosshair.w * hudadd_crosshair_size / 2);
+        crosshair.target_screen_y = 200 - (winy - params->deltay1) * 200.0f / params->video->height - (crosshair.h * hudadd_crosshair_size / 2);
       }
     }
   }
@@ -243,11 +251,11 @@ mobj_t *HU_SafeIntercept(void)
 
   // intercepts overflow guard
   overflows_enabled = false;
-  P_AimLineAttack(plr->mo, an, 16*64*FRACUNIT, 0);
+  P_AimLineTarget(plr->mo, an, 16*64*FRACUNIT, 0);
   if (!linetarget)
-    P_AimLineAttack(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
+    P_AimLineTarget(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
   if (!linetarget)
-    P_AimLineAttack(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
+    P_AimLineTarget(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
   overflows_enabled = true;
 
   target = linetarget;
@@ -264,13 +272,13 @@ mobj_t *HU_Target(void)
 
   // intercepts overflow guard
   overflows_enabled = false;
-  P_AimLineAttack(plr->mo, an, 16*64*FRACUNIT, 0);
+  P_AimLineTarget(plr->mo, an, 16*64*FRACUNIT, 0);
   if (!dsda_DisableHorizAutoaim() && (plr->readyweapon == wp_missile || plr->readyweapon == wp_plasma || plr->readyweapon == wp_bfg))
   {
     if (!linetarget)
-      P_AimLineAttack(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
+      P_AimLineTarget(plr->mo, an += 1<<26, 16*64*FRACUNIT, 0);
     if (!linetarget)
-      P_AimLineAttack(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
+      P_AimLineTarget(plr->mo, an -= 2<<26, 16*64*FRACUNIT, 0);
   }
   overflows_enabled = true;
 
@@ -293,7 +301,6 @@ void HU_DrawCrosshair(void)
     !crosshair_nam[hudadd_crosshair] ||
     crosshair.lump == -1 ||
     automap_full ||
-    menuactive ||
     dsda_Paused()
   )
   {
@@ -313,9 +320,18 @@ void HU_DrawCrosshair(void)
 
     if (target && !(target->flags & MF_SHADOW))
     {
-      crosshair.target_x = target->x;
-      crosshair.target_y = target->y;
-      crosshair.target_z = target->z;
+      if (R_ViewInterpolation())
+      {
+        crosshair.target_x = target->PrevX + FixedMul(tic_vars.frac, target->x - target->PrevX);
+        crosshair.target_y = target->PrevY + FixedMul(tic_vars.frac, target->y - target->PrevY);
+        crosshair.target_z = target->PrevZ + FixedMul(tic_vars.frac, target->z - target->PrevZ);
+      }
+      else
+      {
+        crosshair.target_x = target->x;
+        crosshair.target_y = target->y;
+        crosshair.target_z = target->z;
+      }
       crosshair.target_z += target->height / 2 + target->height / 8;
       crosshair.target_sprite = target->sprite;
 
@@ -330,26 +346,33 @@ void HU_DrawCrosshair(void)
   {
     float x = crosshair.target_screen_x;
     float y = crosshair.target_screen_y;
-    V_DrawNumPatchPrecise(x, y, crosshair.lump, cm, crosshair.flags);
+
+    if (hudadd_crosshair_scale)
+      V_DrawScaledNumPatchPrecise(x, y, crosshair.lump, cm, hudadd_crosshair_size, crosshair.flags);
+    else
+      V_DrawNumPatchPrecise(x, y, crosshair.lump, cm, crosshair.flags);
   }
   else
   {
-    int x, y, st_height;
+    float x, y;
+    int st_height;
 
     if (!hudadd_crosshair_scale)
     {
       st_height = (R_PartialView() ? ST_SCALED_HEIGHT : 0);
-      x = (SCREENWIDTH - crosshair.w) / 2;
-      y = (SCREENHEIGHT - st_height - crosshair.h) / 2;
+      x = (float)((SCREENWIDTH - crosshair.w) / 2);
+      y = (float)((SCREENHEIGHT - st_height - crosshair.h) / 2);
+
+      V_DrawNumPatchPrecise(x, y, crosshair.lump, cm, crosshair.flags);
     }
     else
     {
       st_height = (R_PartialView() ? ST_HEIGHT : 0);
-      x = (320 - crosshair.w) / 2;
-      y = (200 - st_height - crosshair.h) / 2;
-    }
+      x = (320 - crosshair.w * hudadd_crosshair_size) / 2;
+      y = (200 - st_height - crosshair.h * hudadd_crosshair_size) / 2;
 
-    V_DrawNumPatch(x, y, crosshair.lump, cm, crosshair.flags);
+      V_DrawScaledNumPatchPrecise(x, y, crosshair.lump, cm, hudadd_crosshair_size, crosshair.flags);
+    }
   }
 }
 
