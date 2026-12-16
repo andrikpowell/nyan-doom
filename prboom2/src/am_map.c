@@ -2919,13 +2919,15 @@ static void AM_drawLineCharacter
   angle_t angle,
   int   color,
   fixed_t x,
-  fixed_t y )
+  fixed_t y,
+  dboolean allow_flip )
 {
   int   i;
   mline_t l;
+  dboolean flip = allow_flip ? dsda_FlipLevels() : false;
 
   if (box_scale && dsda_RevealAutomap() == 2)
-    AM_drawLineCharacter(thingbox_guy, NUMTHINGBOXGUYLINES, box_scale, 0, 0x40000000, mapcolor_p->hitbox, x, y);
+    AM_drawLineCharacter(thingbox_guy, NUMTHINGBOXGUYLINES, box_scale, 0, 0x40000000, mapcolor_p->hitbox, x, y, flip);
 
   if (automap_rotate) angle -= AM_GetViewAngle() - ANG90; // cph
 
@@ -2933,6 +2935,9 @@ static void AM_drawLineCharacter
   {
     l.a.x = lineguy[i].a.x;
     l.a.y = lineguy[i].a.y;
+
+    if (flip)
+      l.a.x = -l.a.x;
 
     if (scale)
     {
@@ -2948,6 +2953,9 @@ static void AM_drawLineCharacter
 
     l.b.x = lineguy[i].b.x;
     l.b.y = lineguy[i].b.y;
+
+    if (flip)
+      l.b.x = -l.b.x;
 
     if (scale)
     {
@@ -3032,7 +3040,7 @@ static void AM_DrawBossActionThings(void)
       else
         AM_SetMPointFloatValue(&p);
 
-      AM_drawLineCharacter(thintriangle_guy, NUMTHINTRIANGLEGUYLINES, scale, 0, angle, mapcolor_p->tagfinder, p.x, p.y);
+      AM_drawLineCharacter(thintriangle_guy, NUMTHINTRIANGLEGUYLINES, scale, 0, angle, mapcolor_p->tagfinder, p.x, p.y, false);
     }
   }
 }
@@ -3059,7 +3067,7 @@ static void AM_drawCameraPlayer(void)
     AM_SetMPointFloatValue(&pt);
 
   AM_drawLineCharacter(camera_guy, NUMCAMERALINES, scale, 0,
-      viewangle, mapcolor_p->sngl, pt.x, pt.y);
+      viewangle, mapcolor_p->sngl, pt.x, pt.y, false);
 }
 
 static void AM_drawPlayers(void)
@@ -3109,9 +3117,9 @@ static void AM_drawPlayers(void)
       AM_SetMPointFloatValue(&pt);
 
     if (dsda_RevealAutomap())
-      AM_drawLineCharacter(cheat_player_arrow, numcheatplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y);
+      AM_drawLineCharacter(cheat_player_arrow, numcheatplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y, false);
     else
-      AM_drawLineCharacter(player_arrow, numplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y);
+      AM_drawLineCharacter(player_arrow, numplyrlines, scale, box_scale, angle, mapcolor_p->sngl, pt.x, pt.y, false);
     return;
   }
 
@@ -3133,7 +3141,7 @@ static void AM_drawPlayers(void)
       AM_drawLineCharacter (player_arrow, numplyrlines, scale, box_scale, angle,
           p->powers[pw_invisibility] ? 246 /* *close* to black */
           : mapcolor_p->plyr[i], //jff 1/6/98 use default color
-          pt.x, pt.y);
+          pt.x, pt.y, false);
     }
   }
 }
@@ -3961,21 +3969,21 @@ static void AM_drawThings(void)
             if (key == automap_key_hexen)
             {
               int hexkey_scale = scale * 2; // Hexen keys are super small
-              AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, hexkey_scale, box_scale, 0, color, p.x, p.y);
+              AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, hexkey_scale, box_scale, 0, color, p.x, p.y, true);
             }
             // hexen puzzle parts
             else if (key == automap_key_puzzle)
             {
-              AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y);
+              AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y, false);
             }
           }
           else if (heretic) // Heretic
           {
-            AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, scale, box_scale, 0, color, p.x, p.y);
+            AM_drawLineCharacter(raven_keysquare, RAVEN_NUMKEYSQUARELINES, scale, box_scale, 0, color, p.x, p.y, true);
           }
           else // Doom
           {
-            AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y);
+            AM_drawLineCharacter(cross_mark, NUMCROSSMARKLINES, scale, box_scale, t->angle, color, p.x, p.y, false);
           }
 
           t = t->snext;
@@ -4005,7 +4013,7 @@ static void AM_drawThings(void)
 
         if (color != -1)
         {
-          AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y);
+          AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y, false);
           t = t->snext;
           continue;
         }
@@ -4028,7 +4036,7 @@ static void AM_drawThings(void)
 
       //jff 1/5/98 end added code for keys
       //jff previously entire code
-      AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y);
+      AM_drawLineCharacter(lineguy, lineguylines, scale, box_scale, angle, color, p.x, p.y, false);
       t = t->snext;
     }
    }
@@ -4281,7 +4289,7 @@ static void AM_drawMarks(void)
             {
               AM_drawLineCharacter(am_digits[d], am_digit_lines[d],
                                   digit_scale, 0, digit_angle, mapcolor_p->marker,
-                                  bx, by);
+                                  bx, by, true);
             }
             bx += digit_spacing;
           }
