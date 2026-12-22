@@ -1590,7 +1590,7 @@ dboolean G_Responder (event_t* ev)
     )
   ) return true;
 
-  if (dsda_IntConfig(dsda_config_playback_mouse_controls) &&
+  if (dsda_MouseDemoControls() &&
     demoplayback && !timingdemo && dsda_InputActivated(dsda_input_fire))
   {
     int x;

@@ -129,4 +129,7 @@ dboolean dsda_FreeCamera(void);
 dboolean dsda_Deathcam(void);
 int dsda_ChasecamMode(void);
 
+dboolean dsda_MouseDemoControls(void);
+dboolean dsda_MouseMenuNavigation(void);
+
 #endif

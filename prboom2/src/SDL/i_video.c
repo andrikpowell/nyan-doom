@@ -1717,14 +1717,14 @@ static dboolean MouseShouldBeGrabbed()
 
   // during playback the mouse should be hidden when not moving
   if (demoplayback && !menuactive && mouse_hide_timer > 0 &&
-    (dsda_IntConfig(dsda_config_playback_mouse_controls) || !desired_fullscreen))
+    (dsda_MouseDemoControls() || !desired_fullscreen))
   {
     // moved hide playback bar timer logic to not be tied to "inside window" logic
     return false;
   }
 
   // when menu is active and mouse navigation is desired, release the mouse even in fullscreen
-  if (menuactive && dsda_IntConfig(dsda_config_mouse_menu_navigation))
+  if (menuactive && dsda_MouseMenuNavigation())
     return false;
 
   // always grab the mouse when full screen (dont want to

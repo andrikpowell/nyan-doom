@@ -1423,10 +1423,12 @@ static dboolean M_MousePromptResponder(event_t *ev)
 
 static dboolean M_MouseResponder(event_t *ev)
 {
-  int wheel_action = M_MouseWheelAction(ev);
+  int wheel_action;
 
-  if (!dsda_IntConfig(dsda_config_mouse_menu_navigation))
+  if (!dsda_MouseMenuNavigation())
     return false;
+
+  wheel_action = M_MouseWheelAction(ev);
 
   // [AR] While prompts are active, don't allow the mouse to select or change anything
   if (setup_reset_verify || delete_verify)

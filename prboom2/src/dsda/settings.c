@@ -749,3 +749,11 @@ void dsda_LiftInputRestrictions(void) {
   game_controller_used = false;
   mouse_used = false;
 }
+
+dboolean dsda_MouseDemoControls(void) {
+  return dsda_IntConfig(dsda_config_playback_mouse_controls) && dsda_IntConfig(dsda_config_use_mouse);
+}
+
+dboolean dsda_MouseMenuNavigation(void) {
+  return dsda_IntConfig(dsda_config_mouse_menu_navigation) && dsda_IntConfig(dsda_config_use_mouse);
+}

@@ -820,7 +820,7 @@ dboolean HU_MouseOnDemoProgressBar(int *position_x)
   int mouse_x;
   int mouse_y;
 
-  if (!dsda_IntConfig(dsda_config_playback_mouse_controls) ||
+  if (!dsda_MouseDemoControls() ||
       !demoplayback || timingdemo || walkcamera.type || viewport_rect.h <= 0)
     return false;
 
@@ -874,7 +874,7 @@ int HU_DrawDemoProgress(int force)
 
   prev_len = len;
 
-  if (dsda_IntConfig(dsda_config_playback_mouse_controls) && !timingdemo && !walkcamera.type)
+  if (dsda_MouseDemoControls() && !timingdemo && !walkcamera.type)
   {
     const int collapsed_h = dsda_IntConfig(dsda_config_hudadd_demoprogressbar) ? 4 : 0;
 
