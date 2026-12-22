@@ -90,7 +90,7 @@ static void M_MouseClearTabHover(void)
   menu_mouse_hover_tab = -1;
 }
 
-static void M_MouseResetButtons(void)
+void M_MouseResetButtons(void)
 {
   menu_mouse_buttons = 0;
   menu_mouse_drag_setup = -1;

@@ -213,6 +213,10 @@ void dsda_InputFlush(void) {
   dsda_input_counter = 0;
 }
 
+void dsda_InputFlushMouse(void) {
+  memset(mousearray, 0, sizeof(mousearray));
+}
+
 dsda_input_t* dsda_Input(int identifier) {
   return &dsda_input[dsda_input_profile][identifier];
 }

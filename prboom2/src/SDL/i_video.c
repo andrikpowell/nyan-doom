@@ -73,6 +73,7 @@
 #include "st_stuff.h"
 #include "am_map.h"
 #include "g_game.h"
+#include "m_menu.h"
 #include "lprintf.h"
 #include "i_system.h"
 #include "gl_struct.h"
@@ -83,6 +84,7 @@
 #include "dsda/args.h"
 #include "dsda/configuration.h"
 #include "dsda/game_controller.h"
+#include "dsda/input.h"
 #include "dsda/palette.h"
 #include "dsda/pause.h"
 #include "dsda/settings.h"
@@ -497,9 +499,16 @@ static void I_FlushMousePosition(void)
 void I_InitMouse(void)
 {
   static Uint8 empty_cursor_data = 0;
+  dboolean was_enabled = mouse_enabled;
 
   // check if the user wants to use the mouse
   mouse_enabled = dsda_IntConfig(dsda_config_use_mouse) && !dsda_Flag(dsda_arg_nomouse);
+
+  if (was_enabled && !mouse_enabled)
+  {
+    dsda_InputFlushMouse();
+    M_MouseResetButtons();
+  }
 
   SDL_PumpEvents();
 

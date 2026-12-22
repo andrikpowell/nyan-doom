@@ -116,6 +116,9 @@ int M_AddColorFlag(int color);
 // mouse or optional keyboard highlight
 dboolean M_MenuItemHighlighted(int item);
 
+// Reset mouse in the menu
+void M_MouseResetButtons(void);
+
 // Hide options based on game type
 typedef enum {
   g_null        = 0,
