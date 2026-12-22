@@ -77,8 +77,8 @@ void dsda_GetMousePosition(int *x, int *y)
 
     if (SDL_RenderCoordinatesFromWindow(sdl_renderer, mouse_x, mouse_y, &logical_x, &logical_y))
     {
-      if (logical_x >= 0 && logical_x < SCREENWIDTH &&
-          logical_y >= 0 && logical_y < ACTUALHEIGHT)
+      if (logical_x >= 0 && logical_x <= SCREENWIDTH &&
+          logical_y >= 0 && logical_y <= ACTUALHEIGHT)
       {
         *x = (int)(logical_x * viewport_rect.w / SCREENWIDTH);
         *y = (int)(logical_y * viewport_rect.h / ACTUALHEIGHT);
@@ -93,8 +93,8 @@ void dsda_GetMousePosition(int *x, int *y)
 
     // x and y currently have the mouse position in the renderer_rect
     // but we want the mouse position in the viewport_rect
-    if (viewport_rect.x < *x && *x < (viewport_rect.w + viewport_rect.x) &&
-        viewport_rect.y < *y && *y < (viewport_rect.h + viewport_rect.y))
+    if (viewport_rect.x <= *x && *x <= (viewport_rect.w + viewport_rect.x) &&
+        viewport_rect.y <= *y && *y <= (viewport_rect.h + viewport_rect.y))
     {
       *x -= viewport_rect.x;
       *y -= viewport_rect.y;

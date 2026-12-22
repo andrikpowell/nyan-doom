@@ -827,7 +827,7 @@ dboolean HU_MouseOnDemoProgressBar(int *position_x)
   dsda_GetMousePosition(&mouse_x, &mouse_y);
   mouse_y = mouse_y * ACTUALHEIGHT / viewport_rect.h;
 
-  if (!mouse_x || mouse_y <= ACTUALHEIGHT - ST_SCALED_HEIGHT / 6)
+  if ((!mouse_x && !mouse_y) || mouse_y <= ACTUALHEIGHT - ST_SCALED_HEIGHT / 6)
     return false;
 
   if (position_x)
