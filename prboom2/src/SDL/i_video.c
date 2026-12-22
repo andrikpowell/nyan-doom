@@ -753,7 +753,9 @@ void I_FinishUpdate (void)
     SDL_RenderClear(sdl_renderer);
     SDL_RenderTextureRotated(sdl_renderer, sdl_texture, &texture_source, &rotation_target, 90.0, NULL, SDL_FLIP_VERTICAL);
     SDL_SetRenderTarget(sdl_renderer, NULL);
-    SDL_SetRenderLogicalPresentation(sdl_renderer, SCREENWIDTH, ACTUALHEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(sdl_renderer, SCREENWIDTH, ACTUALHEIGHT,
+      dsda_IntConfig(dsda_config_integer_scaling) ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                                  : SDL_LOGICAL_PRESENTATION_LETTERBOX);
     SDL_RenderClear(sdl_renderer);
     SDL_RenderTexture(sdl_renderer, sdl_texture_fallback, &rotation_source, NULL);
   }

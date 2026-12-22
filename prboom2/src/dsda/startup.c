@@ -308,7 +308,9 @@ static void UpdateStartup(void)
   SDL_RenderTexture(renderer, texture, NULL, NULL);
   SDL_RenderPresent(renderer);
   SDL_DestroyTexture(texture);
-  SDL_SetRenderLogicalPresentation(renderer, SCREENWIDTH, ACTUALHEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+  SDL_SetRenderLogicalPresentation(renderer, SCREENWIDTH, ACTUALHEIGHT,
+    dsda_IntConfig(dsda_config_integer_scaling) ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                                : SDL_LOGICAL_PRESENTATION_LETTERBOX);
   I_ShowWindow();
 }
 
@@ -810,7 +812,9 @@ void dsda_HereticStartup(void)
 
   if (V_IsSoftwareMode())
   {
-    SDL_SetRenderLogicalPresentation(I_GetSDLRenderer(), SCREENWIDTH, ACTUALHEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(I_GetSDLRenderer(), SCREENWIDTH, ACTUALHEIGHT,
+      dsda_IntConfig(dsda_config_integer_scaling) ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                                  : SDL_LOGICAL_PRESENTATION_LETTERBOX);
     V_FillRect(0, 0, SCREENWIDTH, SCREENHEIGHT, 0);
   }
   else

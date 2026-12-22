@@ -178,16 +178,14 @@ static int UseIntegerScaling(int w, int h)
 
 static void UpdateLogicalPresentation(void)
 {
-    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_LETTERBOX;
     int w, h;
 
     SDL_GetWindowSizeInPixels(TXT_SDLWindow, &w, &h);
 
-    if (UseIntegerScaling(w, h))
-        mode = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
-
     // Set width and height of the logical viewport for automatic scaling.
-    SDL_SetRenderLogicalPresentation(renderer, screen_image_w, screen_image_h, mode);
+    SDL_SetRenderLogicalPresentation(renderer, screen_image_w, screen_image_h,
+      UseIntegerScaling(w, h) ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                              : SDL_LOGICAL_PRESENTATION_LETTERBOX);
 }
 
 int TXT_Init(void)
