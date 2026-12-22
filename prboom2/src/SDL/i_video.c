@@ -1644,11 +1644,11 @@ static void UpdatePlaybackMouseTimer(void)
 // motion event.
 void I_ReadMouse(void)
 {
-  if (!mouse_enabled)
-    return;
-
   //e6y: new mouse code
   UpdateGrab();
+
+  if (!mouse_enabled)
+    return;
 
   // Don't pull mouse away if outside window
   if (demoplayback && !menuactive && !desired_fullscreen && !MouseIsInWindow())
@@ -1706,10 +1706,6 @@ static dboolean MouseShouldBeGrabbed()
   if (!window_focused)
     return false;
 
-  // if we specify not to grab the mouse, never grab
-  if (!mouse_enabled)
-    return false;
-
   // always grab the mouse in camera mode when playing levels
   // and menu is not active
   if (demoplayback && walkcamera.type)
@@ -1731,6 +1727,10 @@ static dboolean MouseShouldBeGrabbed()
   // see the mouse pointer)
   if (desired_fullscreen)
     return true;
+
+  // if we specify not to grab the mouse, never grab
+  if (!mouse_enabled)
+    return false;
 
   // when game is paused, release the mouse in windowed mode
   if (menuactive || dsda_Paused())
