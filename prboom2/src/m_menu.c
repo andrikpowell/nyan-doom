@@ -91,6 +91,7 @@
 #include "dsda/mapinfo.h"
 #include "dsda/map_format.h"
 #include "dsda/messenger.h"
+#include "dsda/mouse.h"
 #include "dsda/settings.h"
 #include "dsda/key_frame.h"
 #include "dsda/input.h"

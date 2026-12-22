@@ -67,21 +67,42 @@ void dsda_GetMousePosition(int *x, int *y)
 
   SDL_GetMouseState(&mouse_x, &mouse_y);
 
-  // Lets account for HiDPI displays since SDL_GetMouseState doesnt
-  *x = (int)(mouse_x * (float)renderer_rect.w / (float)window_rect.w);
-  *y = (int)(mouse_y * (float)renderer_rect.h / (float)window_rect.h);
+  // SDL3 allows us to directly check for black bars for Software
+  if (V_IsSoftwareMode())
+  {
+    float logical_x, logical_y;
 
-  // x and y currently have the mouse position in the renderer_rect
-  // but we want the mouse position in the viewport_rect
-  if (viewport_rect.x < *x && *x < (viewport_rect.w + viewport_rect.x) &&
-      viewport_rect.y < *y && *y < (viewport_rect.h + viewport_rect.y))
-  {
-    *x -= viewport_rect.x;
-    *y -= viewport_rect.y;
-  }
-  else
-  {
     *x = 0;
     *y = 0;
+
+    if (SDL_RenderCoordinatesFromWindow(sdl_renderer, mouse_x, mouse_y, &logical_x, &logical_y))
+    {
+      if (logical_x >= 0 && logical_x < SCREENWIDTH &&
+          logical_y >= 0 && logical_y < ACTUALHEIGHT)
+      {
+        *x = (int)(logical_x * viewport_rect.w / SCREENWIDTH);
+        *y = (int)(logical_y * viewport_rect.h / ACTUALHEIGHT);
+      }
+    }
+  }
+  else // OpenGL
+  {
+    // Lets account for HiDPI displays since SDL_GetMouseState doesnt
+    *x = (int)(mouse_x * (float)renderer_rect.w / (float)window_rect.w);
+    *y = (int)(mouse_y * (float)renderer_rect.h / (float)window_rect.h);
+
+    // x and y currently have the mouse position in the renderer_rect
+    // but we want the mouse position in the viewport_rect
+    if (viewport_rect.x < *x && *x < (viewport_rect.w + viewport_rect.x) &&
+        viewport_rect.y < *y && *y < (viewport_rect.h + viewport_rect.y))
+    {
+      *x -= viewport_rect.x;
+      *y -= viewport_rect.y;
+    }
+    else
+    {
+      *x = 0;
+      *y = 0;
+    }
   }
 }
