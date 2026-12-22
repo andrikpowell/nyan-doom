@@ -1520,6 +1520,18 @@ void I_UpdateVideoMode(void)
 
   if (desired_fullscreen)
   {
+    SDL_DisplayMode closest;
+    const SDL_DisplayMode *mode = NULL;
+
+    if (exclusive_fullscreen &&
+        SDL_GetClosestFullscreenDisplayMode(sdl_video_display_id,
+                                            SCREENWIDTH, SCREENHEIGHT,
+                                            0.0f, false, &closest))
+    {
+      mode = &closest;
+    }
+
+    SDL_SetWindowFullscreenMode(sdl_window, mode);
     SDL_SetWindowFullscreen(sdl_window, true);
   }
   else
