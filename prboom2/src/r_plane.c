@@ -741,8 +741,7 @@ static void R_DoDrawPlane(visplane_t *pl)
         fixed_t diff = dcvars.texturemid - 100 * FRACUNIT;
         if (diff < 0)
         {
-          diff += textureheight[texture];
-          diff %= textureheight[texture];
+          diff = FixedMod(diff, textureheight[texture]);
           dcvars.texturemid = 100 * FRACUNIT + diff;
         }
         dcvars.skycolor = dcvars.colormap[R_GetSkyColor(texture)];
