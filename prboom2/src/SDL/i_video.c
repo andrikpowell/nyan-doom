@@ -1265,7 +1265,7 @@ void I_SetWindowIcon(void)
 {
 #ifndef _WIN32
   SDL_Surface *surface = SDL_CreateSurfaceFrom(
-    icon_w, icon_h, SDL_PIXELFORMAT_RGBA8888, (void *)icon_data, icon_w * 4);
+    icon_w, icon_h, SDL_PIXELFORMAT_RGBA8888, icon_data, icon_w * 4);
 
   if (surface)
   {

@@ -2,7 +2,7 @@
 static int icon_w = 128;
 static int icon_h = 128;
 
-static const unsigned int icon_data[] = {
+static unsigned int icon_data[] = {
     0xffffff00, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 
     0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 
     0x00000000, 0x00000000, 0x00000080, 0x000000f4, 0x000000da, 0x00000082, 
